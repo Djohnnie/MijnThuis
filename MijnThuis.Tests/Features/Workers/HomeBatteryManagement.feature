@@ -78,6 +78,16 @@ Scenario: The Anker battery never charges faster than its maximum power
 	Then the mode should be SurplusToAnker
 	And the Anker battery should be "Charge 3500W"
 
+Scenario: An Anker battery that cannot take any charge is not asked to charge the surplus
+	Given the SolarEdge battery is at 100%
+	And the Anker battery is at 97%
+	And the Anker battery can charge at most 0W
+	And the solar panels produce 3000W
+	And the house uses 500W
+	When the batteries are checked
+	Then the mode should be SurplusToAnker
+	And the Anker battery should be "Hold"
+
 Scenario: Surplus is exported when both batteries are full
 	Given the SolarEdge battery is at 100%
 	And the Anker battery is at 99%
@@ -114,6 +124,15 @@ Scenario: The Anker battery discharges at most 3500W during a peak
 	Then the mode should be Peak
 	And the Anker battery should be "Discharge 3500W"
 
+Scenario: An empty Anker battery is not asked to discharge during a peak
+	Given the SolarEdge battery is at 60%
+	And the Anker battery is at 5%
+	And the Anker battery can discharge at most 0W
+	And the house uses 7200W
+	When the batteries are checked 3 times every 15 seconds
+	Then the mode should be Peak
+	And the Anker battery should be "Hold"
+
 Scenario: The peak mode ends 30 seconds after the house uses less than 4500W
 	Given the SolarEdge battery is at 60%
 	And the Anker battery is at 60%
@@ -141,7 +160,7 @@ Scenario: A scheduled cheap period charges the SolarEdge battery and holds the A
 	And a scheduled cheap period ends in 30 minutes
 	When the batteries are checked
 	Then the mode should be GridChargeSolarEdge
-	And the SolarEdge battery should be "Charge 1700W for 00:30"
+	And the SolarEdge battery should be "Charge 1500W for 00:30"
 	And the Anker battery should be "Hold"
 
 Scenario: A full SolarEdge battery is held while the Anker battery charges from the grid
@@ -161,6 +180,32 @@ Scenario: A scheduled cheap period does not charge while the house uses 1000W or
 	And a scheduled cheap period ends in 30 minutes
 	When the batteries are checked
 	Then the mode should be SolarEdgeSelfConsumption
+
+Scenario: A paused scheduled cheap period only resumes when the house uses less than 800W for a minute
+	Given the SolarEdge battery is at 40%
+	And the Anker battery is at 40%
+	And a scheduled cheap period ends in 60 minutes
+	And the house uses 1200W
+	And the batteries were checked
+	And the house uses 900W
+	When the batteries are checked
+	Then the mode should be SolarEdgeSelfConsumption
+	Given the house uses 700W
+	When the batteries are checked
+	Then the mode should be SolarEdgeSelfConsumption
+	When the batteries are checked 3 times every 15 seconds
+	Then the mode should be GridChargeSolarEdge
+
+Scenario: The grid charging setpoint is rounded down so small load changes don't cause new commands
+	Given the SolarEdge battery is at 40%
+	And the Anker battery is at 40%
+	And the house uses 380W
+	And a scheduled cheap period ends in 30 minutes
+	When the batteries are checked
+	Then the SolarEdge battery should be "Charge 1500W for 00:30"
+	Given the house uses 480W
+	When the batteries are checked
+	Then the SolarEdge battery should be "Charge 1500W for 00:29"
 
 Scenario: A scheduled cheap period with less than a minute left does not charge
 	Given the SolarEdge battery is at 40%
@@ -197,6 +242,40 @@ Scenario: A SolarEdge battery that stops accepting charge hands over to the Anke
 	Then the mode should be GridChargeSolarEdge
 	When the batteries are checked 1 times every 15 seconds
 	Then the mode should be GridChargeAnker
+
+Scenario: A stalled SolarEdge battery stays handed over to the Anker battery, even far below 95%
+	Given the SolarEdge battery is at 60%
+	And the Anker battery is at 40%
+	And the Anker battery charges at 1500W
+	And the house uses 300W
+	And a scheduled cheap period ends in 60 minutes
+	When the batteries are checked 14 times every 15 seconds
+	Then the mode should be GridChargeAnker
+	When the batteries are checked 20 times every 15 seconds
+	Then the mode should have been GridChargeAnker every time
+
+Scenario: The stalled latch is released when the grid charge request ends
+	Given the SolarEdge battery is at 60%
+	And the Anker battery is at 40%
+	And the Anker battery charges at 1500W
+	And the house uses 300W
+	And a scheduled cheap period ends in 60 minutes
+	And the batteries were checked 14 times every 15 seconds
+	And the scheduled cheap period has ended
+	When the batteries are checked
+	Then the mode should be SolarEdgeSelfConsumption
+	Given a scheduled cheap period ends in 30 minutes
+	When the batteries are checked
+	Then the mode should be GridChargeSolarEdge
+
+Scenario: A SolarEdge battery taking more than half of the commanded power is not stalled
+	Given the SolarEdge battery is at 60%
+	And the Anker battery is at 40%
+	And the SolarEdge battery charges at 1000W
+	And the house uses 300W
+	And a scheduled cheap period ends in 60 minutes
+	When the batteries are checked 20 times every 15 seconds
+	Then the mode should be GridChargeSolarEdge
 
 Rule: Export is only limited when the injection price is negative and no battery can store the surplus
 

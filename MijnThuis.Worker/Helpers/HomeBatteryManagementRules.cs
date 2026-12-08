@@ -12,12 +12,17 @@ public static class HomeBatteryManagementRules
     public const decimal SurplusThreshold = 100M;
     public const decimal PeakHysteresis = 500M;
     public const decimal ScheduledChargingMaximumHouseLoad = 1000M;
+    public const decimal ScheduledChargingResumeHouseLoad = 800M;
+    public const decimal ScheduledChargingResumeSolarMargin = 200M;
+    public const decimal SolarEdgePowerStep = 250M;
+    public const decimal AnkerPowerStep = 100M;
     public const decimal SolarEdgeMaximumChargePower = 5000M;
     public const decimal ExportLimitBatteryIdlePower = 100M;
     public const decimal ExportLimitBatteryChargingPower = 250M;
     public const int ExportLimitRequiredConsecutiveDecisions = 2;
     public static readonly TimeSpan PeakConfirmationDuration = TimeSpan.FromSeconds(30);
     public static readonly TimeSpan StalledChargingDuration = TimeSpan.FromMinutes(3);
+    public static readonly TimeSpan ScheduledChargingMinimumPause = TimeSpan.FromMinutes(1);
     public static readonly TimeSpan MinimumChargingDuration = TimeSpan.FromMinutes(1);
     public static readonly TimeSpan MaximumChargingDuration = TimeSpan.FromHours(8);
     public static readonly TimeSpan ExportLimitMinimumSwitchInterval = TimeSpan.FromMinutes(10);
@@ -56,7 +61,7 @@ public static class HomeBatteryManagementRules
         {
             state.PeakBelowSince = null;
 
-            if (input.BatteryDemand > settings.PeakThreshold)
+            if (input.BatteryDemand > settings.EffectivePeakThreshold)
             {
                 state.PeakAboveSince ??= input.Now;
                 state.PeakActive = input.Now - state.PeakAboveSince.Value >= PeakConfirmationDuration;
@@ -70,7 +75,7 @@ public static class HomeBatteryManagementRules
         {
             state.PeakAboveSince = null;
 
-            if (input.BatteryDemand < settings.PeakThreshold - PeakHysteresis)
+            if (input.BatteryDemand < settings.EffectivePeakThreshold - PeakHysteresis)
             {
                 state.PeakBelowSince ??= input.Now;
                 state.PeakActive = input.Now - state.PeakBelowSince.Value < PeakConfirmationDuration;
@@ -85,20 +90,13 @@ public static class HomeBatteryManagementRules
     private static HomeBatteryManagementDecision? DecideGridCharging(HomeBatteryManagementInput input, HomeBatteryManagementState state, HomeBatteryManagementSettings settings)
     {
         var request = input.GridChargeRequest;
-        if (request is null)
+        if (request is null || request.Until - input.Now < MinimumChargingDuration)
         {
-            ResetStalledDetection(state);
+            EndGridCharging(state);
             return null;
         }
 
-        var timeRemaining = request.Until - input.Now;
-        if (timeRemaining < MinimumChargingDuration)
-        {
-            ResetStalledDetection(state);
-            return null;
-        }
-
-        if (!request.IsManual && (input.HouseLoad >= ScheduledChargingMaximumHouseLoad || input.SolarPower > settings.GridChargingPower))
+        if (!request.IsManual && IsScheduledChargingPaused(input, state, settings))
         {
             ResetStalledDetection(state);
             return null;
@@ -107,38 +105,44 @@ public static class HomeBatteryManagementRules
         DetectStalledCharging(input, state);
 
         // Keep the grid import at the requested power: solar covers the house first, the rest goes to the battery.
+        // Rounding down keeps the setpoint stable while the house load wanders and never imports more than requested.
         var chargePower = request.Power + input.SolarPower - input.HouseLoad;
+        var timeRemaining = request.Until - input.Now;
         var duration = timeRemaining > MaximumChargingDuration ? MaximumChargingDuration : timeRemaining;
 
-        if (!state.SolarEdgeFull)
+        if (!state.SolarEdgeFull && !state.SolarEdgeStalled)
         {
-            chargePower = Math.Min(chargePower, SolarEdgeMaximumChargePower);
+            chargePower = RoundDown(Math.Min(chargePower, SolarEdgeMaximumChargePower), SolarEdgePowerStep);
             if (chargePower < MinimumPower)
             {
                 return null;
             }
+
+            state.LastGridChargePower = chargePower;
 
             return new HomeBatteryManagementDecision
             {
                 Mode = HomeBatteryManagementMode.GridChargeSolarEdge,
-                SolarEdge = SolarEdgeCommand.Charge((int)Math.Round(chargePower), duration),
+                SolarEdge = SolarEdgeCommand.Charge((int)chargePower, duration),
                 Anker = AnkerCommand.Hold
             };
         }
 
-        if (input.AnkerAvailable && !state.AnkerFull)
+        if (input.AnkerAvailable && !state.AnkerFull && !state.AnkerStalled)
         {
-            chargePower = Math.Min(chargePower, input.AnkerMaximumChargePower(settings));
+            chargePower = RoundDown(Math.Min(chargePower, input.AnkerMaximumChargePower(settings)), AnkerPowerStep);
             if (chargePower < MinimumPower)
             {
                 return null;
             }
+
+            state.LastGridChargePower = chargePower;
 
             return new HomeBatteryManagementDecision
             {
                 Mode = HomeBatteryManagementMode.GridChargeAnker,
                 SolarEdge = SolarEdgeCommand.Hold,
-                Anker = AnkerCommand.Setpoint(-(int)Math.Round(chargePower))
+                Anker = AnkerCommand.Setpoint(-(int)chargePower)
             };
         }
 
@@ -153,16 +157,46 @@ public static class HomeBatteryManagementRules
         };
     }
 
-    // A BMS may stop accepting charge below 99%: when the battery being grid-charged keeps (almost)
-    // no power for a few minutes, it is treated as full so the next battery (or nothing) takes over.
+    // Scheduled grid charging pauses while the house uses a lot (capacity tariff) or the sun already delivers
+    // the grid charging power, and only resumes once both are clearly lower for at least a minute.
+    private static bool IsScheduledChargingPaused(HomeBatteryManagementInput input, HomeBatteryManagementState state, HomeBatteryManagementSettings settings)
+    {
+        if (input.HouseLoad >= ScheduledChargingMaximumHouseLoad || input.SolarPower > settings.GridChargingPower)
+        {
+            state.ScheduledChargingPausedSince = input.Now;
+            return true;
+        }
+
+        if (state.ScheduledChargingPausedSince is { } pausedSince)
+        {
+            var canResume = input.HouseLoad < ScheduledChargingResumeHouseLoad
+                && input.SolarPower <= settings.GridChargingPower - ScheduledChargingResumeSolarMargin
+                && input.Now - pausedSince >= ScheduledChargingMinimumPause;
+
+            if (!canResume)
+            {
+                return true;
+            }
+
+            state.ScheduledChargingPausedSince = null;
+        }
+
+        return false;
+    }
+
+    // A BMS may stop accepting charge below 99%: when the battery being grid-charged takes less than half of the
+    // commanded power for a few minutes, it is marked as stalled until the grid charge request ends, so the next
+    // battery (or nothing) takes over. This is a separate latch because the level latch would clear it below 95%.
     private static void DetectStalledCharging(HomeBatteryManagementInput input, HomeBatteryManagementState state)
     {
-        if (state.LastMode == HomeBatteryManagementMode.GridChargeSolarEdge && input.SolarEdgeBatteryPower < MinimumPower)
+        var stallThreshold = state.LastGridChargePower / 2M;
+
+        if (state.LastMode == HomeBatteryManagementMode.GridChargeSolarEdge && input.SolarEdgeBatteryPower < stallThreshold)
         {
             state.SolarEdgeStalledSince ??= input.Now;
             if (input.Now - state.SolarEdgeStalledSince.Value >= StalledChargingDuration)
             {
-                state.SolarEdgeFull = true;
+                state.SolarEdgeStalled = true;
                 state.SolarEdgeStalledSince = null;
             }
         }
@@ -171,12 +205,12 @@ public static class HomeBatteryManagementRules
             state.SolarEdgeStalledSince = null;
         }
 
-        if (state.LastMode == HomeBatteryManagementMode.GridChargeAnker && input.AnkerAcPower < MinimumPower)
+        if (state.LastMode == HomeBatteryManagementMode.GridChargeAnker && input.AnkerAcPower < stallThreshold)
         {
             state.AnkerStalledSince ??= input.Now;
             if (input.Now - state.AnkerStalledSince.Value >= StalledChargingDuration)
             {
-                state.AnkerFull = true;
+                state.AnkerStalled = true;
                 state.AnkerStalledSince = null;
             }
         }
@@ -191,6 +225,16 @@ public static class HomeBatteryManagementRules
         state.SolarEdgeStalledSince = null;
         state.AnkerStalledSince = null;
     }
+
+    private static void EndGridCharging(HomeBatteryManagementState state)
+    {
+        ResetStalledDetection(state);
+        state.SolarEdgeStalled = false;
+        state.AnkerStalled = false;
+        state.ScheduledChargingPausedSince = null;
+    }
+
+    private static decimal RoundDown(decimal power, decimal step) => Math.Floor(power / step) * step;
 
     private static HomeBatteryManagementDecision? DecidePeak(HomeBatteryManagementInput input, HomeBatteryManagementState state, HomeBatteryManagementSettings settings)
     {
@@ -208,7 +252,7 @@ public static class HomeBatteryManagementRules
         {
             Mode = HomeBatteryManagementMode.Peak,
             SolarEdge = SolarEdgeCommand.SelfConsumption,
-            Anker = ankerPower >= MinimumPower ? AnkerCommand.Setpoint((int)Math.Round(ankerPower)) : AnkerCommand.Hold
+            Anker = ankerPower >= MinimumPower ? AnkerCommand.Setpoint((int)(Math.Round(ankerPower / AnkerPowerStep) * AnkerPowerStep)) : AnkerCommand.Hold
         };
     }
 
@@ -235,13 +279,13 @@ public static class HomeBatteryManagementRules
         {
             // Everything the SolarEdge battery does not take any more: what is exported plus what the Anker already takes.
             var ankerChargePower = input.Surplus - Math.Max(0M, input.SolarEdgeBatteryPower);
-            ankerChargePower = Math.Min(ankerChargePower, input.AnkerMaximumChargePower(settings));
+            ankerChargePower = RoundDown(Math.Min(ankerChargePower, input.AnkerMaximumChargePower(settings)), AnkerPowerStep);
 
             return new HomeBatteryManagementDecision
             {
                 Mode = HomeBatteryManagementMode.SurplusToAnker,
                 SolarEdge = SolarEdgeCommand.Hold,
-                Anker = ankerChargePower >= MinimumPower ? AnkerCommand.Setpoint(-(int)Math.Round(ankerChargePower)) : AnkerCommand.Hold
+                Anker = ankerChargePower >= MinimumPower ? AnkerCommand.Setpoint(-(int)ankerChargePower) : AnkerCommand.Hold
             };
         }
 
@@ -324,7 +368,12 @@ public class HomeBatteryManagementSettings
     public int GridChargingPower { get; init; }
     public int AnkerMaximumPower { get; init; } = 3500;
     public int SolarEdgeMaximumDischargePower { get; init; } = 5000;
-    public int PeakThreshold { get; init; } = 5000;
+
+    // Above this battery demand the SolarEdge battery cannot cover the house on its own, so by default it
+    // equals the SolarEdge maximum discharge power.
+    public int? PeakThreshold { get; init; }
+
+    public int EffectivePeakThreshold => PeakThreshold ?? SolarEdgeMaximumDischargePower;
 }
 
 public class HomeBatteryManagementInput
@@ -340,8 +389,10 @@ public class HomeBatteryManagementInput
     public bool AnkerAvailable { get; init; }
     public decimal AnkerAcPower { get; init; }
     public decimal AnkerLevel { get; init; }
-    public decimal AnkerRechargeablePower { get; init; }
-    public decimal AnkerDischargeablePower { get; init; }
+
+    // Live limits reported by the Anker battery: 0 means it cannot charge/discharge right now, null means unknown.
+    public decimal? AnkerRechargeablePower { get; init; }
+    public decimal? AnkerDischargeablePower { get; init; }
 
     public GridChargeRequest? GridChargeRequest { get; init; }
     public decimal InjectionPrice { get; init; }
@@ -352,10 +403,10 @@ public class HomeBatteryManagementInput
     public decimal BatteryDemand => HouseLoad - SolarPower;
 
     public decimal AnkerMaximumChargePower(HomeBatteryManagementSettings settings)
-        => AnkerRechargeablePower > 0 ? Math.Min(settings.AnkerMaximumPower, AnkerRechargeablePower) : settings.AnkerMaximumPower;
+        => Math.Max(0M, Math.Min(settings.AnkerMaximumPower, AnkerRechargeablePower ?? settings.AnkerMaximumPower));
 
     public decimal AnkerMaximumDischargePower(HomeBatteryManagementSettings settings)
-        => AnkerDischargeablePower > 0 ? Math.Min(settings.AnkerMaximumPower, AnkerDischargeablePower) : settings.AnkerMaximumPower;
+        => Math.Max(0M, Math.Min(settings.AnkerMaximumPower, AnkerDischargeablePower ?? settings.AnkerMaximumPower));
 }
 
 public record GridChargeRequest(bool IsManual, int Power, DateTime Until);
@@ -369,8 +420,12 @@ public class HomeBatteryManagementState
     public bool PeakActive { get; set; }
     public DateTime? PeakAboveSince { get; set; }
     public DateTime? PeakBelowSince { get; set; }
+    public bool SolarEdgeStalled { get; set; }
+    public bool AnkerStalled { get; set; }
     public DateTime? SolarEdgeStalledSince { get; set; }
     public DateTime? AnkerStalledSince { get; set; }
+    public decimal LastGridChargePower { get; set; }
+    public DateTime? ScheduledChargingPausedSince { get; set; }
     public int ExportLimitDecisions { get; set; }
     public int ExportResetDecisions { get; set; }
     public DateTime LastExportLimitSwitch { get; set; } = DateTime.MinValue;
@@ -379,6 +434,36 @@ public class HomeBatteryManagementState
     public DateTime LastSolarEdgeCommandSent { get; set; } = DateTime.MinValue;
     public AnkerCommand? LastAnkerCommand { get; set; }
     public DateTime LastAnkerCommandSent { get; set; } = DateTime.MinValue;
+    public bool AnkerSignMismatchLogged { get; set; }
+
+    public DateTime? FailingSince { get; set; }
+    public DateTime? LastFallbackApplied { get; set; }
+
+    // A single failed read or write must not reset everything: only fall back once control has been
+    // failing for a while, and then repeat the fallback at most every FallbackRepeatInterval.
+    public bool RegisterFailure(DateTime now, TimeSpan fallbackAfter, TimeSpan fallbackRepeatInterval)
+    {
+        FailingSince ??= now;
+
+        if (now - FailingSince.Value < fallbackAfter)
+        {
+            return false;
+        }
+
+        if (LastFallbackApplied is { } lastFallback && now - lastFallback < fallbackRepeatInterval)
+        {
+            return false;
+        }
+
+        LastFallbackApplied = now;
+        return true;
+    }
+
+    public void RegisterSuccess()
+    {
+        FailingSince = null;
+        LastFallbackApplied = null;
+    }
 }
 
 public enum HomeBatteryManagementMode

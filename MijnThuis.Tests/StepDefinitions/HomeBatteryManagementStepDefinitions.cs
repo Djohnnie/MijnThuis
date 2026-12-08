@@ -16,6 +16,7 @@ public class HomeBatteryManagementStepDefinitions
 
     private readonly HomeBatteryManagementState _state = new();
     private HomeBatteryManagementDecision? _decision;
+    private readonly List<HomeBatteryManagementMode> _modesOfLastCheck = new();
     private DateTime _clock = new(2026, 12, 8, 12, 0, 0);
 
     private decimal _solarEdgeLevel;
@@ -25,6 +26,8 @@ public class HomeBatteryManagementStepDefinitions
     private decimal _solarEdgeBatteryPower;
     private decimal _ankerAcPower;
     private decimal _houseLoad;
+    private decimal? _ankerRechargeablePower;
+    private decimal? _ankerDischargeablePower;
     private decimal _injectionPrice = 5;
     private bool _hasExportLimitation;
     private GridChargeRequest? _gridChargeRequest;
@@ -46,6 +49,15 @@ public class HomeBatteryManagementStepDefinitions
 
     [Given("the Anker battery charges at {int}W")]
     public void GivenTheAnkerBatteryChargesAt(int power) => _ankerAcPower = power;
+
+    [Given("the Anker battery can charge at most {int}W")]
+    public void GivenTheAnkerBatteryCanChargeAtMost(int power) => _ankerRechargeablePower = power;
+
+    [Given("the Anker battery can discharge at most {int}W")]
+    public void GivenTheAnkerBatteryCanDischargeAtMost(int power) => _ankerDischargeablePower = power;
+
+    [Given("the scheduled cheap period has ended")]
+    public void GivenTheScheduledCheapPeriodHasEnded() => _gridChargeRequest = null;
 
     [Given("the house uses {int}W")]
     public void GivenTheHouseUses(int power) => _houseLoad = power;
@@ -76,6 +88,10 @@ public class HomeBatteryManagementStepDefinitions
     public void ThenTheModeShouldBe(string mode)
         => _decision!.Mode.ShouldBe(Enum.Parse<HomeBatteryManagementMode>(mode));
 
+    [Then("the mode should have been {word} every time")]
+    public void ThenTheModeShouldHaveBeenEveryTime(string mode)
+        => _modesOfLastCheck.ShouldAllBe(x => x == Enum.Parse<HomeBatteryManagementMode>(mode));
+
     [Then("the SolarEdge battery should be {string}")]
     public void ThenTheSolarEdgeBatteryShouldBe(string command)
         => _decision!.SolarEdge.ToString().ShouldBe(command);
@@ -98,6 +114,8 @@ public class HomeBatteryManagementStepDefinitions
 
     private void Check(int times, int seconds)
     {
+        _modesOfLastCheck.Clear();
+
         for (var i = 0; i < times; i++)
         {
             // The grid power is whatever is left after solar, both batteries and the house.
@@ -114,12 +132,15 @@ public class HomeBatteryManagementStepDefinitions
                 AnkerAvailable = _ankerAvailable,
                 AnkerAcPower = ankerAcPower,
                 AnkerLevel = _ankerLevel,
+                AnkerRechargeablePower = _ankerRechargeablePower,
+                AnkerDischargeablePower = _ankerDischargeablePower,
                 GridChargeRequest = _gridChargeRequest,
                 InjectionPrice = _injectionPrice,
                 HasExportLimitation = _hasExportLimitation
             };
 
             _decision = HomeBatteryManagementRules.Decide(input, _state, _settings);
+            _modesOfLastCheck.Add(_decision.Mode);
             _clock = _clock.AddSeconds(seconds);
         }
     }

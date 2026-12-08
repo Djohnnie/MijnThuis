@@ -35,10 +35,9 @@ internal class ModbusEnergyHistoryWorker : BackgroundService
 
         while (!stoppingToken.IsCancellationRequested)
         {
-            using var serviceScope = _serviceProvider.CreateScope();
-
             try
             {
+                using var serviceScope = _serviceProvider.CreateScope();
                 var modbusService = serviceScope.ServiceProvider.GetRequiredService<IModbusService>();
 
                 var data = await modbusService.GetBulkOverview();
@@ -73,17 +72,19 @@ internal class ModbusEnergyHistoryWorker : BackgroundService
 
             if (hasAnkerBattery)
             {
-                await CollectAnkerEnergyHistory(serviceScope.ServiceProvider, ankerAccumulator, stoppingToken);
+                await CollectAnkerEnergyHistory(ankerAccumulator, stoppingToken);
             }
 
             await Task.Delay(SampleInterval, stoppingToken);
         }
     }
 
-    private async Task CollectAnkerEnergyHistory(IServiceProvider serviceProvider, AnkerEnergyAccumulator accumulator, CancellationToken stoppingToken)
+    private async Task CollectAnkerEnergyHistory(AnkerEnergyAccumulator accumulator, CancellationToken stoppingToken)
     {
         try
         {
+            using var serviceScope = _serviceProvider.CreateScope();
+            var serviceProvider = serviceScope.ServiceProvider;
             var ankerModbusService = serviceProvider.GetRequiredService<IAnkerModbusService>();
 
             var overview = await ankerModbusService.GetOverview();

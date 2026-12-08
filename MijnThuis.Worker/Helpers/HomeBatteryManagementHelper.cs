@@ -31,8 +31,11 @@ namespace MijnThuis.Worker.Helpers;
 //  ────
 //      every 15 s                       ControlBatteries        decide the mode, send the commands
 //      every ITERATION_IN_MINUTES min   PrepareCheapestPeriods  rank today's & tomorrow's prices
-//                                       UpdateChargingSchedule  plan cheap grid-charging periods
-//      error / worker stop              ApplyFallback           SE self-consumption + ANK HOLD
+//        (separate loop, never delays   UpdateChargingSchedule  plan cheap grid-charging periods
+//         battery control)
+//      control failing for 2 min        ApplyFallback           SE self-consumption + ANK HOLD
+//        (then repeated every 2 min;    (a single failed read/write keeps the current commands:
+//         also on worker stop)           the SE hold times out by itself)
 //
 //  CONFIGURATION
 //  ─────────────
@@ -42,7 +45,8 @@ namespace MijnThuis.Worker.Helpers;
 //      ANKER_BATTERY_CAPACITY         Wh   usable Anker capacity (not available via Modbus); 0 = no Anker
 //      ANKER_MAX_POWER                W    maximum Anker charge/discharge power        (default 3500)
 //      SOLAREDGE_MAX_DISCHARGE_POWER  W    maximum SolarEdge discharge power           (default 5000)
-//      PEAK_POWER_THRESHOLD           W    battery demand that triggers PEAK mode      (default 5000)
+//      PEAK_POWER_THRESHOLD           W    battery demand that triggers PEAK mode
+//                                          (default = SOLAREDGE_MAX_DISCHARGE_POWER: what SE can't cover alone)
 //
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 //  STEP 1 — ControlBatteries  (every 15 s)
@@ -56,8 +60,10 @@ namespace MijnThuis.Worker.Helpers;
 //
 //  1b. LATCHES  (hysteresis, so modes don't flip around a threshold)
 //
-//      SE full    set at SE  ≥ 99 %   cleared below 95 %   (also set when grid charging stalls 3 min)
-//      ANK full   set at ANK ≥ 99 %   cleared below 95 %   (also set when grid charging stalls 3 min)
+//      SE full    set at SE  ≥ 99 %   cleared below 95 %
+//      ANK full   set at ANK ≥ 99 %   cleared below 95 %
+//      SE/ANK stalled  set when the battery being grid-charged takes < 50 % of the commanded power for
+//                 3 min (BMS refuses charge below 99 %); cleared only when the grid charge request ends
 //      SE empty   set at SE  ≤  2 %   cleared at   ≥ 10 %
 //      PEAK       on  after battery demand > PEAK_POWER_THRESHOLD for 30 s
 //                 off after battery demand < PEAK_POWER_THRESHOLD − 500 W for 30 s
@@ -67,7 +73,9 @@ namespace MijnThuis.Worker.Helpers;
 //      manual flag ON                 → request = flag wattage until flag.ChargeUntil
 //        (flag expired → flag is switched off, no request)
 //      else scheduled cheap period    → request = GRID_CHARGING_POWER until the end of that period
-//        but only while house load < 1000 W and solar ≤ GRID_CHARGING_POWER
+//        PAUSED while house load ≥ 1000 W or solar > GRID_CHARGING_POWER (capacity tariff / enough sun);
+//        RESUMES once house load < 800 W, solar ≤ GRID_CHARGING_POWER − 200 W and the last pause
+//        trigger is at least 1 minute ago (a kettle or a passing cloud doesn't toggle it every 15 s)
 //      less than 1 minute left        → no request
 //
 //  1d. MODE DECISION — first matching row wins
@@ -75,9 +83,10 @@ namespace MijnThuis.Worker.Helpers;
 //      ┌───┬───────────────────────┬──────────────────────────────────┬──────────────────────┬──────────────────────┐
 //      │ # │ mode                  │ when                             │ SolarEdge            │ Anker                │
 //      ├───┼───────────────────────┼──────────────────────────────────┼──────────────────────┼──────────────────────┤
-//      │ 1 │ GridChargeSolarEdge   │ request && !SE full              │ CHARGE P             │ HOLD                 │
-//      │ 2 │ GridChargeAnker       │ request && SE full && !ANK full  │ HOLD                 │ CHARGE P             │
-//      │ 3 │ AllFull (+ manual off)│ request && SE full && ANK full   │ self-consumption     │ HOLD                 │
+//      │ 1 │ GridChargeSolarEdge   │ request && SE not full/stalled   │ CHARGE P             │ HOLD                 │
+//      │ 2 │ GridChargeAnker       │ request && SE full/stalled       │ HOLD                 │ CHARGE P             │
+//      │   │                       │   && ANK not full/stalled        │                      │                      │
+//      │ 3 │ AllFull (+ manual off)│ request && both full/stalled     │ self-consumption     │ HOLD                 │
 //      ├───┼───────────────────────┼──────────────────────────────────┼──────────────────────┼──────────────────────┤
 //      │ 4 │ Peak                  │ PEAK && !SE empty                │ self-consumption     │ DISCHARGE            │
 //      │   │                       │                                  │ (covers ≤ 5 kW)      │ demand − 5 kW        │
@@ -92,12 +101,16 @@ namespace MijnThuis.Worker.Helpers;
 //
 //      CHARGE P (grid charging): P = request power + solar − house load, so the grid import stays at
 //                 the requested power whatever the house does. SE ≤ 5000 W, ANK ≤ min(ANKER_MAX_POWER,
-//                 RechargeablePower). P < 100 W (house uses it all) → no grid charging, rows 4–9 apply.
+//                 RechargeablePower). Rounded DOWN to 250 W (SE) / 100 W (ANK) steps, so the setpoint
+//                 doesn't change with every small load change and the import never exceeds the request.
+//                 P < 100 W (house uses it all) → no grid charging, rows 4–9 apply.
 //      DISCHARGE (peak): a FIXED Anker setpoint = min(ANKER_MAX_POWER, DischargeablePower,
-//                 battery demand − SOLAREDGE_MAX_DISCHARGE_POWER); SE self-consumption covers the rest
-//                 (≤ 5 kW). Only SE follows the meter, so they never fight.
+//                 battery demand − SOLAREDGE_MAX_DISCHARGE_POWER), rounded to 100 W; SE self-consumption
+//                 covers the rest (≤ 5 kW). Only SE follows the meter, so they never fight.
 //      CHARGE surplus: Anker charge = surplus − SE charge (≈ export + what the Anker already takes),
-//                 capped like above. Below 100 W → HOLD.
+//                 capped like above, rounded down to 100 W. Below 100 W → HOLD.
+//      RechargeablePower / DischargeablePower: 0 = the Anker can't charge / discharge now (empty or full),
+//                 unknown (register not readable) = ANKER_MAX_POWER.
 //      "surplus" = surplus > 100 W, and once in a surplus mode it stays until surplus < −100 W.
 //      Without a (reachable) Anker battery, rows 2, 4, 6 and 8 never match: SolarEdge-only behaviour.
 //
@@ -124,6 +137,11 @@ namespace MijnThuis.Worker.Helpers;
 //                 mode than expected, or every 2 min (HOLD/CHARGE) / 15 min (self-consumption).
 //      Anker:     on change (or ≥ 50 W setpoint change), when the device reports another work mode or
 //                 setpoint than expected, or every 2 min.
+//      Anker unreachable: the rules continue SolarEdge-only, and HOLD (0 W) keeps being attempted every
+//                 2 min, so an Anker that comes back in self-consumption never follows the meter together
+//                 with the SolarEdge battery.
+//      Self-check: a fixed Anker setpoint and the actual Anker power with opposite signs is logged once as
+//                 a warning (the whole rule set relies on Active Power > 0 meaning discharging).
 //
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 //  STEP 2 — PrepareCheapestPeriods  (for TODAY and TOMORROW)
@@ -214,7 +232,7 @@ public class HomeBatteryManagementHelper : IHomeBatteryManagementHelper
         GridChargingPower = _configuration.GetValue<int>("GRID_CHARGING_POWER"),
         AnkerMaximumPower = _configuration.GetValue("ANKER_MAX_POWER", 3500),
         SolarEdgeMaximumDischargePower = _configuration.GetValue("SOLAREDGE_MAX_DISCHARGE_POWER", 5000),
-        PeakThreshold = _configuration.GetValue("PEAK_POWER_THRESHOLD", 5000)
+        PeakThreshold = _configuration.GetValue<int?>("PEAK_POWER_THRESHOLD")
     };
 
     public async Task ControlBatteries(HomeBatteryManagementState state, CancellationToken cancellationToken)
@@ -237,8 +255,8 @@ public class HomeBatteryManagementHelper : IHomeBatteryManagementHelper
             AnkerAvailable = anker is not null,
             AnkerAcPower = anker is not null ? -anker.CurrentActivePower : 0M,
             AnkerLevel = anker?.BatteryLevel ?? 0M,
-            AnkerRechargeablePower = anker?.RechargeablePower ?? 0M,
-            AnkerDischargeablePower = anker?.DischargeablePower ?? 0M,
+            AnkerRechargeablePower = anker?.RechargeablePower,
+            AnkerDischargeablePower = anker?.DischargeablePower,
             GridChargeRequest = gridChargeRequest,
             InjectionPrice = energyPrice.InjectionCentsPerKWh,
             HasExportLimitation = solarEdge.HasExportLimitation
@@ -382,8 +400,11 @@ public class HomeBatteryManagementHelper : IHomeBatteryManagementHelper
     {
         if (current is null)
         {
+            await TryHoldUnreachableAnker(state, now);
             return;
         }
+
+        CheckAnkerSignConvention(current, state);
 
         var last = state.LastAnkerCommand;
         var changed = last is null || last.Type != command.Type || Math.Abs(last.Power - command.Power) >= 50;
@@ -408,6 +429,57 @@ public class HomeBatteryManagementHelper : IHomeBatteryManagementHelper
 
         state.LastAnkerCommand = command;
         state.LastAnkerCommandSent = now;
+    }
+
+    // An Anker battery that drops off the network keeps its last work mode or setpoint, and the rules now let the
+    // SolarEdge battery follow the grid meter. Keep trying to put the Anker on hold so both never follow the meter.
+    private async Task TryHoldUnreachableAnker(HomeBatteryManagementState state, DateTime now)
+    {
+        if (AnkerCapacity <= 0)
+        {
+            return;
+        }
+
+        var isHeld = state.LastAnkerCommand == AnkerCommand.Hold;
+        var due = now - state.LastAnkerCommandSent >= ActiveCommandRefreshInterval;
+        if (isHeld && !due)
+        {
+            return;
+        }
+
+        state.LastAnkerCommandSent = now;
+
+        try
+        {
+            await _ankerModbusService.SetActivePower(0);
+            state.LastAnkerCommand = AnkerCommand.Hold;
+        }
+        catch (Exception ex)
+        {
+            state.LastAnkerCommand = null;
+            _logger.LogWarning(ex, "Could not put the unreachable Anker battery on hold");
+        }
+    }
+
+    // Everything depends on ActivePowerW > 0 meaning "discharging". When a fixed setpoint is active, the actual
+    // power must have the same sign; if not, the sign convention is inverted somewhere and the rules are unreliable.
+    private void CheckAnkerSignConvention(AnkerModbusDataSet current, HomeBatteryManagementState state)
+    {
+        var hasSetpoint = current.WorkMode == AnkerWorkMode.ThirdPartyControl && Math.Abs(current.ActivePowerControl) >= 500;
+        var signMismatch = hasSetpoint && Math.Abs(current.CurrentActivePower) >= 200
+            && Math.Sign(current.CurrentActivePower) != Math.Sign(current.ActivePowerControl);
+
+        if (signMismatch && !state.AnkerSignMismatchLogged)
+        {
+            _logger.LogWarning(
+                "Anker battery power {ActivePower}W has the opposite sign of its setpoint {Setpoint}W: check the sign convention of the Anker Modbus registers",
+                current.CurrentActivePower, current.ActivePowerControl);
+        }
+
+        if (hasSetpoint)
+        {
+            state.AnkerSignMismatchLogged = signMismatch;
+        }
     }
 
     private async Task ApplyExportLimitation(bool? limitExport, HomeBatteryManagementInput input)

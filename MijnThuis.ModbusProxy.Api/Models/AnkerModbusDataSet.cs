@@ -15,8 +15,8 @@ public record AnkerModbusDataSet
     public decimal CurrentActivePower { get; init; }
     public decimal CurrentLoadPower { get; init; }
     public decimal CurrentThirdPartyPvPower { get; init; }
-    public decimal RechargeablePower { get; init; }
-    public decimal DischargeablePower { get; init; }
+    public decimal? RechargeablePower { get; init; }
+    public decimal? DischargeablePower { get; init; }
     public decimal BatteryLevel { get; init; }
     public decimal BatteryHealth { get; init; }
     public decimal TotalPvGeneration { get; init; }

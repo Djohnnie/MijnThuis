@@ -59,8 +59,9 @@ public class HomeBatteryManagementHelperTests
 
         await helper.ControlBatteries(new HomeBatteryManagementState(), CancellationToken.None);
 
-        // House uses 300W, so the battery gets 1700W and the grid import stays at 2000W. Duration is capped at 8 hours.
-        A.CallTo(() => _modbusService.StartChargingBattery(A<TimeSpan>.That.Matches(x => x <= TimeSpan.FromHours(8) && x > TimeSpan.FromHours(7.9)), 1700))
+        // House uses 300W, so the battery gets 1700W rounded down to 1500W and the grid import stays below 2000W.
+        // Duration is capped at 8 hours.
+        A.CallTo(() => _modbusService.StartChargingBattery(A<TimeSpan>.That.Matches(x => x <= TimeSpan.FromHours(8) && x > TimeSpan.FromHours(7.9)), 1500))
             .MustHaveHappenedOnceExactly();
         A.CallTo(() => _ankerModbusService.SetActivePower(0)).MustHaveHappenedOnceExactly();
         A.CallTo(() => _flagRepository.SetManualHomeBatteryChargeFlag(A<bool>._, A<int>._, A<DateTime>._)).MustNotHaveHappened();
@@ -128,6 +129,24 @@ public class HomeBatteryManagementHelperTests
     }
 
     [Fact]
+    public async Task UnreachableAnkerBatteryInSelfConsumptionIsStillAskedToHold()
+    {
+        A.CallTo(() => _ankerModbusService.GetBulkOverview()).Throws(new HttpRequestException("Anker offline"));
+        var state = new HomeBatteryManagementState
+        {
+            LastAnkerCommand = AnkerCommand.SelfConsumption,
+            LastAnkerCommandSent = DateTime.Now
+        };
+        var helper = CreateHelper();
+
+        await helper.ControlBatteries(state, CancellationToken.None);
+        await helper.ControlBatteries(state, CancellationToken.None);
+
+        A.CallTo(() => _ankerModbusService.SetActivePower(0)).MustHaveHappenedOnceExactly();
+        state.LastAnkerCommand.ShouldBe(AnkerCommand.Hold);
+    }
+
+    [Fact]
     public async Task HoldIsAlwaysSentBeforeTheOtherBatteryStartsFollowingTheGrid()
     {
         var calls = new List<string>();
@@ -152,6 +171,23 @@ public class HomeBatteryManagementHelperTests
 
         A.CallTo(() => _ankerModbusService.SetActivePower(0)).MustHaveHappenedOnceExactly();
         state.LastMode.ShouldBeNull();
+    }
+
+    [Fact]
+    public void FallbackOnlyHappensAfterControlKeepsFailingAndIsNotRepeatedEveryIteration()
+    {
+        var state = new HomeBatteryManagementState();
+        var start = new DateTime(2026, 12, 8, 12, 0, 0);
+        var twoMinutes = TimeSpan.FromMinutes(2);
+
+        state.RegisterFailure(start, twoMinutes, twoMinutes).ShouldBeFalse();
+        state.RegisterFailure(start.AddSeconds(105), twoMinutes, twoMinutes).ShouldBeFalse();
+        state.RegisterFailure(start.AddSeconds(120), twoMinutes, twoMinutes).ShouldBeTrue();
+        state.RegisterFailure(start.AddSeconds(135), twoMinutes, twoMinutes).ShouldBeFalse();
+        state.RegisterFailure(start.AddSeconds(240), twoMinutes, twoMinutes).ShouldBeTrue();
+
+        state.RegisterSuccess();
+        state.RegisterFailure(start.AddSeconds(255), twoMinutes, twoMinutes).ShouldBeFalse();
     }
 
     [Fact]
