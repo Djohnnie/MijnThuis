@@ -65,6 +65,15 @@ app.MapPost("/battery/stopCharging", async (IModbusHelper modbusHelper) =>
     return Results.Ok();
 });
 
+app.MapPost("/battery/hold", async (IModbusHelper modbusHelper, [FromQuery] int durationInMinutes) =>
+{
+    if (durationInMinutes is <= 0 or > 60)
+        return Results.BadRequest("durationInMinutes must be between 1 and 60.");
+
+    await modbusHelper.HoldBattery(TimeSpan.FromMinutes(durationInMinutes));
+    return Results.Ok();
+});
+
 app.MapGet("/hasExportLimitation", async (IModbusHelper modbusHelper) =>
 {
     var result = await modbusHelper.HasExportLimitation();
@@ -110,6 +119,21 @@ anker.MapGet("/settings", async (IAnkerModbusHelper ankerModbusHelper) =>
 {
     var result = await ankerModbusHelper.GetSettings();
     return Results.Ok(result);
+});
+
+anker.MapPost("/selfConsumption", async (IAnkerModbusHelper ankerModbusHelper) =>
+{
+    await ankerModbusHelper.SetSelfConsumption();
+    return Results.Ok();
+});
+
+anker.MapPost("/activePower", async (IAnkerModbusHelper ankerModbusHelper, [FromQuery] int power) =>
+{
+    if (power is < -5000 or > 5000)
+        return Results.BadRequest("power must be between -5000 and 5000 W (positive discharges, negative charges).");
+
+    await ankerModbusHelper.SetActivePower(power);
+    return Results.Ok();
 });
 
 app.Run();

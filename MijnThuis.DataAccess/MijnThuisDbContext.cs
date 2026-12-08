@@ -11,6 +11,7 @@ public class MijnThuisDbContext : DbContext
     public DbSet<Flag> Flags { get; set; }
     public DbSet<SolarEnergyHistoryEntry> SolarEnergyHistory { get; set; }
     public DbSet<SolarPowerHistoryEntry> SolarPowerHistory { get; set; }
+    public DbSet<AnkerEnergyHistoryEntry> AnkerEnergyHistory { get; set; }
     public DbSet<BatteryEnergyHistoryEntry> BatteryEnergyHistory { get; set; }
     public DbSet<EnergyHistoryEntry> EnergyHistory { get; set; }
     public DbSet<CarChargingEnergyHistoryEntry> CarChargingHistory { get; set; }
@@ -62,6 +63,17 @@ public class MijnThuisDbContext : DbContext
             entityBuilder.Property(x => x.ConsumptionFromSolar).HasPrecision(9, 3);
             entityBuilder.Property(x => x.ConsumptionFromGrid).HasPrecision(9, 3);
             entityBuilder.Property(x => x.ImportToBattery).HasPrecision(9, 3);
+        });
+
+        modelBuilder.Entity<AnkerEnergyHistoryEntry>(entityBuilder =>
+        {
+            entityBuilder.ToTable("ANKER_ENERGY_HISTORY");
+            entityBuilder.HasKey(x => x.Id).IsClustered(false);
+            entityBuilder.Property(x => x.SysId).ValueGeneratedOnAdd();
+            entityBuilder.HasIndex(x => x.SysId).IsClustered();
+            entityBuilder.HasIndex(x => x.Date);
+            entityBuilder.Property(x => x.ChargeEnergy).HasPrecision(9, 3);
+            entityBuilder.Property(x => x.DischargeEnergy).HasPrecision(9, 3);
         });
 
         modelBuilder.Entity<SolarPowerHistoryEntry>(entityBuilder =>

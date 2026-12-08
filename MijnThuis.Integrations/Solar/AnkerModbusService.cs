@@ -12,6 +12,10 @@ public interface IAnkerModbusService
     Task<BatteryLevel> GetBatteryLevel();
 
     Task<AnkerModbusDataSet> GetSettings();
+
+    Task SetSelfConsumption();
+
+    Task SetActivePower(int power);
 }
 
 internal class AnkerModbusService : BaseService, IAnkerModbusService
@@ -76,6 +80,37 @@ internal class AnkerModbusService : BaseService, IAnkerModbusService
         using var client = CreateHttpClient();
 
         return await client.GetFromJsonAsync<AnkerModbusDataSet>("anker/settings");
+    }
+
+    public async Task SetSelfConsumption()
+    {
+        using var client = CreateHttpClient();
+
+        var response = await client.PostAsync("anker/selfConsumption", null);
+        await EnsureSuccess(response);
+    }
+
+    /// <summary>
+    /// Switches the Anker battery to third-party control with a fixed AC power:
+    /// positive discharges, negative charges and zero keeps the battery idle.
+    /// </summary>
+    public async Task SetActivePower(int power)
+    {
+        using var client = CreateHttpClient();
+
+        var response = await client.PostAsync($"anker/activePower?power={power}", null);
+        await EnsureSuccess(response);
+    }
+
+    private static async Task EnsureSuccess(HttpResponseMessage response)
+    {
+        if (response.IsSuccessStatusCode)
+        {
+            return;
+        }
+
+        var body = await response.Content.ReadAsStringAsync();
+        throw new HttpRequestException($"Modbus proxy returned {(int)response.StatusCode} ({response.StatusCode}): {body}");
     }
 }
 

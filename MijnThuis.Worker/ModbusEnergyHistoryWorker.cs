@@ -7,18 +7,22 @@ namespace MijnThuis.Worker;
 
 // Builds the quarter-hour solar energy history from Modbus power samples, filling in any
 // periods the SolarEdge API did not provide so the home battery charging schedule keeps
-// working without that API.
+// working without that API. It also records the Anker battery energy per quarter-hour, which
+// corrects the SolarEdge consumption for the AC-coupled Anker battery behind its meter.
 internal class ModbusEnergyHistoryWorker : BackgroundService
 {
     private static readonly TimeSpan SampleInterval = TimeSpan.FromMinutes(1);
 
+    private readonly IConfiguration _configuration;
     private readonly IServiceScopeFactory _serviceProvider;
     private readonly ILogger<ModbusEnergyHistoryWorker> _logger;
 
     public ModbusEnergyHistoryWorker(
+        IConfiguration configuration,
         IServiceScopeFactory serviceProvider,
         ILogger<ModbusEnergyHistoryWorker> logger)
     {
+        _configuration = configuration;
         _serviceProvider = serviceProvider;
         _logger = logger;
     }
@@ -26,12 +30,15 @@ internal class ModbusEnergyHistoryWorker : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var accumulator = new ModbusEnergyAccumulator();
+        var ankerAccumulator = new AnkerEnergyAccumulator();
+        var hasAnkerBattery = _configuration.GetValue("ANKER_BATTERY_CAPACITY", 0) > 0;
 
         while (!stoppingToken.IsCancellationRequested)
         {
+            using var serviceScope = _serviceProvider.CreateScope();
+
             try
             {
-                using var serviceScope = _serviceProvider.CreateScope();
                 var modbusService = serviceScope.ServiceProvider.GetRequiredService<IModbusService>();
 
                 var data = await modbusService.GetBulkOverview();
@@ -39,7 +46,7 @@ internal class ModbusEnergyHistoryWorker : BackgroundService
 
                 if (completedSlots.Count > 0)
                 {
-                    using var dbContext = serviceScope.ServiceProvider.GetRequiredService<MijnThuisDbContext>();
+                    var dbContext = serviceScope.ServiceProvider.GetRequiredService<MijnThuisDbContext>();
 
                     foreach (var slot in completedSlots)
                     {
@@ -64,7 +71,51 @@ internal class ModbusEnergyHistoryWorker : BackgroundService
                 _logger.LogError(ex, "Failed to collect Modbus energy history");
             }
 
+            if (hasAnkerBattery)
+            {
+                await CollectAnkerEnergyHistory(serviceScope.ServiceProvider, ankerAccumulator, stoppingToken);
+            }
+
             await Task.Delay(SampleInterval, stoppingToken);
+        }
+    }
+
+    private async Task CollectAnkerEnergyHistory(IServiceProvider serviceProvider, AnkerEnergyAccumulator accumulator, CancellationToken stoppingToken)
+    {
+        try
+        {
+            var ankerModbusService = serviceProvider.GetRequiredService<IAnkerModbusService>();
+
+            var overview = await ankerModbusService.GetOverview();
+            var completedSlots = accumulator.AddSample(DateTime.Now, overview.CurrentAcPower);
+
+            if (completedSlots.Count == 0)
+            {
+                return;
+            }
+
+            var dbContext = serviceProvider.GetRequiredService<MijnThuisDbContext>();
+
+            foreach (var slot in completedSlots)
+            {
+                if (await dbContext.AnkerEnergyHistory.AnyAsync(x => x.Date == slot.Date, stoppingToken))
+                {
+                    continue;
+                }
+
+                dbContext.AnkerEnergyHistory.Add(slot);
+                _logger.LogInformation("Stored Anker energy history for {Slot}: {Charge}Wh charged, {Discharge}Wh discharged", slot.Date, slot.ChargeEnergy, slot.DischargeEnergy);
+            }
+
+            await dbContext.SaveChangesAsync(stoppingToken);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to collect Anker energy history");
         }
     }
 }

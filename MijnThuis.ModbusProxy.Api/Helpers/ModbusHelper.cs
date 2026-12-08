@@ -23,6 +23,8 @@ public interface IModbusHelper
 
     Task StopChargingBattery();
 
+    Task HoldBattery(TimeSpan duration);
+
     Task<bool> HasExportLimitation();
 
     Task SetExportLimitation(float powerLimit);
@@ -270,6 +272,35 @@ public class ModbusHelper : IModbusHelper
         finally
         {
             _semaphoreSlim.Release();
+        }
+    }
+
+    // Keeps the battery from discharging (it still stores excess PV power) until the duration expires,
+    // after which the inverter falls back to its configured default charge/discharge mode.
+    public async Task HoldBattery(TimeSpan duration)
+    {
+        try
+        {
+            var startTimeStamp = Stopwatch.GetTimestamp();
+            await _semaphoreSlim.WaitAsync();
+
+            await RetryOnFailure(async () =>
+            {
+                await Connect();
+
+                await _modbusClient.WriteSingleRegisterAsync(SunspecConsts.Storage_Control_Mode, (ushort)StorageControlMode.RemoteControl);
+                await _modbusClient.WriteSingleRegisterAsync(SunspecConsts.Remote_Control_Command_Timeout, (uint)duration.TotalSeconds);
+                await _modbusClient.WriteSingleRegisterAsync(SunspecConsts.Remote_Control_Command_Mode, (ushort)RemoteControlMode.ChargeExcessPVPowerOnly);
+                await _modbusClient.WriteSingleRegisterAsync(SunspecConsts.Remote_Control_Charge_Limit, (float)5000);
+
+                var stopTimeStamp = Stopwatch.GetTimestamp();
+                _logger.LogInformation("[{Timestamp}] Modbus hold battery completed in {ElapsedTime}ms", TimestampNow, (stopTimeStamp - startTimeStamp) / (Stopwatch.Frequency / 1000));
+            });
+        }
+        finally
+        {
+            _semaphoreSlim.Release();
+            _memoryCache.Remove("MODBUS_BULK_DATA");
         }
     }
 

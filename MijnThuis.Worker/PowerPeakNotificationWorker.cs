@@ -1,5 +1,4 @@
 ﻿using MijnThuis.Integrations.Power;
-using MijnThuis.Integrations.Solar;
 using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Text;
@@ -31,7 +30,6 @@ internal class PowerPeakNotificationWorker : BackgroundService
         var mailgunReceivers = _configuration.GetValue<string>("MAILGUN_RECEIVERS");
 
         var lastNotificationTime = DateTime.MinValue;
-        var minimumConsecutiveHighUsage = 3;
         var maximumConsecutiveHighUsage = 6;
         var consecutiveHighUsageCount = 0;
 
@@ -46,20 +44,14 @@ internal class PowerPeakNotificationWorker : BackgroundService
                 // Initialize dependencies and variables.
                 using var serviceScope = _serviceProvider.CreateScope();
                 var powerService = serviceScope.ServiceProvider.GetRequiredService<IPowerService>();
-                var modbusService = serviceScope.ServiceProvider.GetRequiredService<IModbusService>();
 
                 // Get information about power usage.
                 var powerOverview = await powerService.GetOverview();
 
                 if (powerOverview.CurrentPower > 2500)
                 {
+                    // Grid charging is limited by HomeBatteryManagementWorker, so this only notifies.
                     consecutiveHighUsageCount++;
-
-                    if (consecutiveHighUsageCount >= minimumConsecutiveHighUsage)
-                    {
-                        // Disable battery charging if it is active.
-                        await modbusService.StopChargingBattery();
-                    }
 
                     if (consecutiveHighUsageCount >= maximumConsecutiveHighUsage && (DateTime.Now - lastNotificationTime).TotalMinutes > 15)
                     {

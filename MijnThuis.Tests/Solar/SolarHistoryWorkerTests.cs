@@ -75,7 +75,7 @@ public class SolarHistoryWorkerTests
 
     private static BackgroundService CreateWorker(IServiceScopeFactory scopeFactory)
     {
-        var workerType = typeof(HomeBatteryChargingHelper).Assembly
+        var workerType = typeof(HomeBatteryManagementHelper).Assembly
             .GetType("MijnThuis.Worker.SolarHistoryWorker", throwOnError: true)!;
         var loggerType = typeof(Logger<>).MakeGenericType(workerType);
         var logger = Activator.CreateInstance(loggerType, NullLoggerFactory.Instance)!;

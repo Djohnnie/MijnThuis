@@ -5,22 +5,123 @@ using MijnThuis.Integrations.Solar;
 
 namespace MijnThuis.Worker.Helpers;
 
-// 1A  - 230V = 230W
-// 2A  - 230V = 460W
-// 3A  - 230V = 690W
-// 4A  - 230V = 920W
-// 5A  - 230V = 1150W
-// 6A  - 230V = 1380W
-// 7A  - 230V = 1610W
-// 8A  - 230V = 1840W
-// 9A  - 230V = 2070W
-// 10A - 230V = 2300W
-// 11A - 230V = 2530W
-// 12A - 230V = 2760W
-// 13A - 230V = 2990W
-// 14A - 230V = 3220W
-// 15A - 230V = 3450W
-// 16A - 230V = 3680W
+// ════════════════════════════════════════════════════════════════════════════════════════════════
+//  CAR CHARGING HELPER  (driven by CarChargingWorker)
+// ════════════════════════════════════════════════════════════════════════════════════════════════
+//
+//  PURPOSE
+//  ───────
+//  Starts, adjusts and stops charging the Tesla at home when the MANUAL car charge flag is set,
+//  and logs how much energy went into the car per charging session.
+//  (No automatic solar-surplus charging happens here: only the manual flag can start a charge.)
+//
+//  WHEN
+//  ────
+//  CarChargingWorker calls Do(...) in an endless loop. The CarChargingHelperState object lives in
+//  the worker, so it survives between iterations (until the worker restarts).
+//
+//      ┌──────────────── car ready to charge? ────────────────┐
+//      │ YES  → next iteration after 10 seconds               │
+//      │ NO   → next iteration after 5 minutes                │
+//      └──────────────────────────────────────────────────────┘
+//      (the time Do(...) itself took is subtracted from that wait)
+//
+//  INPUTS
+//  ──────
+//  Car (Tessie)          : Location, IsChargePortOpen, BatteryLevel, ChargeLimit, IsCharging, ChargingAmps
+//  FLAGS table           : ManualCarChargeFlag { ShouldCharge, ChargeAmps }  (set from dashboard / app)
+//  Home battery (Modbus) : BatteryLevel.Level  (home battery state of charge in %)
+//
+//  STEP 1 — IS THE CAR READY TO CHARGE?
+//  ────────────────────────────────────
+//      CarIsReadyToCharge =  Location == "Thuis"
+//                         && charge port is open          (cable probably plugged in)
+//                         && car BatteryLevel < ChargeLimit
+//
+//  STEP 2 — DECISION TREE
+//  ──────────────────────
+//
+//                              ┌──────────────────────────┐
+//                              │  CarIsReadyToCharge ?    │
+//                              └────────────┬─────────────┘
+//                       YES ┌───────────────┴───────────────┐ NO
+//                           ▼                               ▼
+//      ┌──────────────────────────────────────┐   ┌────────────────────────────────────────────┐
+//      │ flag.ShouldCharge                    │   │ SCENARIO D — car away / unplugged / full   │
+//      │   && home battery Level > 0 % ?      │   │  • open charge session? → log energy,      │
+//      └──────────┬────────────────────┬──────┘   │    close session, result = ChargingStopped │
+//             YES │                    │ NO       │  • flag.ShouldCharge still on?             │
+//                 ▼                    ▼          │    → reset flag to (false, 16A)            │
+//   ┌───────────────────────────┐ ┌───────────┐   │  (no command is sent to the car)           │
+//   │ SCENARIO A/B              │ │ car is    │   └────────────────────────────────────────────┘
+//   │ amps = MIN(flag.ChargeAmps│ │ charging? │
+//   │       , home battery %)   │ └──┬─────┬──┘
+//   │                           │ YES│     │NO
+//   │ car not charging, or      │    ▼     ▼
+//   │ charging at other amps?   │  SCENARIO C   SCENARIO E
+//   │  YES → log energy (start) │  log energy,  nothing to do
+//   │        StartCharging(amps)│  StopCharging result = NotCharging
+//   │  NO  → nothing to send    │  result =
+//   │ result = ChargingManually │  ChargingStopped
+//   └───────────────────────────┘
+//
+//  SCENARIOS
+//  ─────────
+//  A  Manual start       Car at home, plugged in, not full, flag ON, car NOT charging yet.
+//                        → new session id (Guid v7) is created, StartCharging(amps) is sent.
+//  B  Manual adjust      Same as A but the car IS charging at a different amperage
+//                        (flag amps changed, or home battery % dropped below the flag amps).
+//                        → energy at the OLD amps since the last measurement is logged in the
+//                          same session, StartCharging(newAmps) is sent.
+//                        Car already charging at the right amps → nothing is sent (steady state).
+//  C  Manual stop        Car at home & ready, but flag OFF (or home battery at 0 %) while the car
+//                        is still charging. → energy logged, session closed, StopCharging sent.
+//                        NOTE: this also stops a charge that was started from the Tesla app.
+//  D  Car not ready      Car left home, cable unplugged or ChargeLimit reached.
+//                        → an open session is closed (energy logged), and the manual flag is
+//                          switched off so the car won't start charging next time it comes home.
+//  E  Idle               Car ready, flag OFF, car not charging → nothing happens.
+//
+//  AMPERAGE LIMIT (scenario A/B)
+//  ─────────────────────────────
+//      amps = MIN( flag.ChargeAmps , (int) home battery % )
+//
+//      e.g. flag = 16A, home battery 80 % → 16A
+//           flag = 16A, home battery  8 % →  8A
+//           flag = 16A, home battery  0 % →  not started at all (scenario C/E)
+//
+//      Amps → power (single phase, 230V):
+//       1A =  230W   5A = 1150W   9A = 2070W   13A = 2990W
+//       2A =  460W   6A = 1380W  10A = 2300W   14A = 3220W
+//       3A =  690W   7A = 1610W  11A = 2530W   15A = 3450W
+//       4A =  920W   8A = 1840W  12A = 2760W   16A = 3680W
+//
+//  ENERGY LOGGING (CAR_CHARGING_ENERGY_HISTORY)
+//  ────────────────────────────────────────────
+//  A row is only written on a START/CHANGE or STOP event — not on every iteration.
+//
+//      time ──────────────────────────────────────────────────────────────────────────►
+//            start 16A              change to 10A                stop
+//               │                       │                         │
+//               ▼                       ▼                         ▼
+//       session = new Guid     row: 16A × 230V × Δt₁        row: 10A × 230V × Δt₂
+//       ts = now               ts = now                     session = null, ts = null
+//               ◄──────── Δt₁ ─────────►◄────────── Δt₂ ─────────►
+//
+//      EnergyCharged (Wh) = ChargingAmps (as reported by the car) × 230V × Δt (hours)
+//      Exceptions while writing are swallowed (charging continues, the row is lost).
+//
+//  RESULT (state.Result) — logged by the worker only when the Type changes
+//  ───────────────────────────────────────────────────────────────────────
+//      NotReadyForCharging  car not at home / unplugged / full
+//      NotCharging          car ready but not charging
+//      ChargingManually     manual flag active (ChargingAmps = flag amps)
+//      ChargingStopped      a charge or session was just stopped
+//  (GatheringSolarData, ChargingStarted, Charging and ChargingChanged, as well as
+//   NumberOfSamplesToCollect / CollectedSolarPower / CollectedConsumedPower, are left over from
+//   the former solar-based charging logic and are not set by the current code.)
+//
+// ════════════════════════════════════════════════════════════════════════════════════════════════
 public interface ICarChargingHelper
 {
     Task Do(CarChargingHelperState state, CancellationToken cancellationToken);

@@ -1,0 +1,105 @@
+name: CD - Worker
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - 'MijnThuis.Worker/**'
+      - 'MijnThuis.Integrations/**'
+      - 'MijnThuis.Application/**'
+      - 'MijnThuis.Contracts/**'
+      - 'MijnThuis.DataAccess/**'
+      - '.github/workflows/cd-worker.yml'
+  workflow_dispatch:
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+          dotnet-quality: 'preview'
+
+      - name: Restore NuGet packages
+        run: dotnet restore MijnThuis.Worker/MijnThuis.Worker.csproj
+
+      - name: Publish
+        run: dotnet publish MijnThuis.Worker/MijnThuis.Worker.csproj --configuration Release --output MijnThuis.Worker/bin/Release/publish
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Build and push Docker image
+        working-directory: MijnThuis.Worker
+        run: |
+          docker build -t ${{ secrets.DOCKER_USERNAME }}/${{ secrets.WORKER_IMAGE_NAME }} .
+          docker push ${{ secrets.DOCKER_USERNAME }}/${{ secrets.WORKER_IMAGE_NAME }}
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build-and-push
+
+    steps:
+      - name: Deploy to remote server via SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USERNAME }}
+          password: ${{ secrets.SSH_PASSWORD }}
+          port: ${{ secrets.SSH_PORT }}
+          script: |
+            sudo /usr/local/bin/docker ps -q --filter "name=${{ secrets.WORKER_CONTAINER_NAME }}" | grep -q . && sudo /usr/local/bin/docker stop ${{ secrets.WORKER_CONTAINER_NAME }}
+
+            sudo /usr/local/bin/docker ps -a -q --filter "name=${{ secrets.WORKER_CONTAINER_NAME }}" | grep -q . && sudo /usr/local/bin/docker rm ${{ secrets.WORKER_CONTAINER_NAME }}
+
+            sudo /usr/local/bin/docker images -q ${{ secrets.DOCKER_USERNAME }}/${{ secrets.WORKER_IMAGE_NAME }} | grep -q . && sudo /usr/local/bin/docker rmi ${{ secrets.DOCKER_USERNAME }}/${{ secrets.WORKER_IMAGE_NAME }}
+
+            sudo /usr/local/bin/docker pull ${{ secrets.DOCKER_USERNAME }}/${{ secrets.WORKER_IMAGE_NAME }}
+
+            sudo /usr/local/bin/docker run -d \
+              -e CONNECTION_STRING='${{ secrets.WEB_CONNECTION_STRING }}' \
+              -e POWER_API_BASE_ADDRESS='${{ secrets.WEB_POWER_API_BASE_ADDRESS }}' \
+              -e SOLAR_API_BASE_ADDRESS='${{ secrets.WEB_SOLAR_API_BASE_ADDRESS }}' \
+              -e SOLAR_APP_BASE_ADDRESS='${{ secrets.WEB_SOLAR_APP_BASE_ADDRESS }}' \
+              -e SOLAR_API_AUTH_TOKEN='${{ secrets.WEB_SOLAR_API_AUTH_TOKEN }}' \
+              -e SOLAR_APP_AUTH_USERNAME='${{ secrets.WEB_SOLAR_APP_AUTH_USERNAME }}' \
+              -e SOLAR_APP_AUTH_PASSWORD='${{ secrets.WEB_SOLAR_APP_AUTH_PASSWORD }}' \
+              -e SOLAR_SITE_ID='${{ secrets.WEB_SOLAR_SITE_ID }}' \
+              -e CAR_API_BASE_ADDRESS='${{ secrets.WEB_CAR_API_BASE_ADDRESS }}' \
+              -e CAR_API_AUTH_TOKEN='${{ secrets.WEB_CAR_API_AUTH_TOKEN }}' \
+              -e CAR_VIN_NUMBER='${{ secrets.WEB_CAR_VIN_NUMBER }}' \
+              -e MODBUS_PROXY_BASE_ADDRESS='${{ secrets.WEB_MODBUS_PROXY_BASE_ADDRESS }}' \
+              -e MODBUS_PROXY_CLIENT_SECRET='${{ secrets.WEB_MODBUS_PROXY_CLIENT_SECRET }}' \
+              -e FORECAST_API_BASE_ADDRESS='${{ secrets.WEB_FORECAST_API_BASE_ADDRESS }}' \
+              -e FORECAST_API_KEY='${{ secrets.WEB_FORECAST_API_KEY }}' \
+              -e THE_FRAME_MAC_ADDRESS='${{ secrets.WEB_THE_FRAME_MAC_ADDRESS }}' \
+              -e THE_FRAME_IP_ADDRESS='${{ secrets.WEB_THE_FRAME_IP_ADDRESS }}' \
+              -e THE_FRAME_APPNAME='${{ secrets.WEB_THE_FRAME_APPNAME }}' \
+              -e ENERGY_PRICES_API_BASE_ADDRESS='${{ secrets.WORKER_ENERGY_PRICES_API_BASE_ADDRESS }}' \
+              -e ENERGY_PRICES_API_KEY='${{ secrets.WORKER_ENERGY_PRICES_API_KEY }}' \
+              -e PHOTO_CAROUSEL_API_BASE_ADDRESS='${{ secrets.WORKER_PHOTO_CAROUSEL_API_BASE_ADDRESS }}' \
+              -e MAILGUN_BASE_ADDRESS='${{ secrets.WORKER_MAILGUN_BASE_ADDRESS }}' \
+              -e MAILGUN_DOMAIN='${{ secrets.WORKER_MAILGUN_DOMAIN }}' \
+              -e MAILGUN_SENDER='${{ secrets.WORKER_MAILGUN_SENDER }}' \
+              -e MAILGUN_RECEIVERS='${{ secrets.WORKER_MAILGUN_RECEIVERS }}' \
+              -e MAILGUN_APIKEY='${{ secrets.WORKER_MAILGUN_APIKEY }}' \
+              -e SOLAR_HISTORY_START='${{ secrets.WORKER_SOLAR_HISTORY_START }}' \
+              -e GAS_COEFFICIENT='${{ secrets.WORKER_GAS_COEFFICIENT }}' \
+              -e ITERATION_IN_MINUTES='${{ secrets.WORKER_ITERATION_IN_MINUTES }}' \
+              -e GRID_CHARGING_POWER='${{ secrets.WORKER_GRID_CHARGING_POWER }}' \
+              -e MINIMUM_BATTERY_LEVEL='${{ secrets.WORKER_MINIMUM_BATTERY_LEVEL }}' \
+              -e ANKER_BATTERY_CAPACITY='${{ secrets.WORKER_ANKER_BATTERY_CAPACITY }}' \
+              --name ${{ secrets.WORKER_CONTAINER_NAME }} \
+              --restart always \
+              --network host \
+              ${{ secrets.DOCKER_USERNAME }}/${{ secrets.WORKER_IMAGE_NAME }}

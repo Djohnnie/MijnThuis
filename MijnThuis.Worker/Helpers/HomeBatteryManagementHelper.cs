@@ -1,0 +1,684 @@
+using Microsoft.Extensions.Caching.Memory;
+using MijnThuis.DataAccess.Entities;
+using MijnThuis.DataAccess.Repositories;
+using MijnThuis.Integrations.Forecast;
+using MijnThuis.Integrations.Solar;
+
+namespace MijnThuis.Worker.Helpers;
+
+// ════════════════════════════════════════════════════════════════════════════════════════════════
+//  HOME BATTERY MANAGEMENT HELPER  (driven by HomeBatteryManagementWorker)
+// ════════════════════════════════════════════════════════════════════════════════════════════════
+//
+//  PURPOSE
+//  ───────
+//  Lets two home batteries work together without charging each other or both chasing the grid
+//  meter at the same time:
+//
+//      SE  = SolarEdge battery, DC coupled to the PV inverter          (max 5 kW discharge)
+//      ANK = Anker SOLIX Max AC, AC coupled behind the SolarEdge meter (max 3.5 kW)
+//
+//  GOLDEN RULE: only ONE battery follows the grid meter (self-consumption) at any time. The other one
+//  is either HELD (idle) or gets a FIXED power setpoint calculated by this helper.
+//
+//      SE  HOLD = remote control "charge excess PV only": cannot discharge, still stores PV excess.
+//                 Refreshed every 2 min with a 10 min timeout, after which the inverter falls back
+//                 to its own default mode.
+//      ANK HOLD = third-party control with 0 W. The Anker battery has NO timeout: a setpoint stays
+//                 active until something else is written, hence the explicit FALLBACK below.
+//
+//  WHEN
+//  ────
+//      every 15 s                       ControlBatteries        decide the mode, send the commands
+//      every ITERATION_IN_MINUTES min   PrepareCheapestPeriods  rank today's & tomorrow's prices
+//                                       UpdateChargingSchedule  plan cheap grid-charging periods
+//      error / worker stop              ApplyFallback           SE self-consumption + ANK HOLD
+//
+//  CONFIGURATION
+//  ─────────────
+//      GRID_CHARGING_POWER            W    grid import while grid charging (kept below the capacity tariff)
+//      MINIMUM_BATTERY_LEVEL          %    combined level the schedule keeps the batteries above (default 10)
+//      ITERATION_IN_MINUTES           min  interval of the scheduling steps
+//      ANKER_BATTERY_CAPACITY         Wh   usable Anker capacity (not available via Modbus); 0 = no Anker
+//      ANKER_MAX_POWER                W    maximum Anker charge/discharge power        (default 3500)
+//      SOLAREDGE_MAX_DISCHARGE_POWER  W    maximum SolarEdge discharge power           (default 5000)
+//      PEAK_POWER_THRESHOLD           W    battery demand that triggers PEAK mode      (default 5000)
+//
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+//  STEP 1 — ControlBatteries  (every 15 s)
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+//
+//  1a. MEASUREMENTS  (W; battery power > 0 = charging, grid power > 0 = export)
+//
+//      house load     = solar − SE battery − grid − ANK AC power      (what the house itself uses)
+//      surplus        = solar − house load                            (> 0: PV left for batteries/grid)
+//      battery demand = house load − solar                            (what the batteries must supply)
+//
+//  1b. LATCHES  (hysteresis, so modes don't flip around a threshold)
+//
+//      SE full    set at SE  ≥ 99 %   cleared below 95 %   (also set when grid charging stalls 3 min)
+//      ANK full   set at ANK ≥ 99 %   cleared below 95 %   (also set when grid charging stalls 3 min)
+//      SE empty   set at SE  ≤  2 %   cleared at   ≥ 10 %
+//      PEAK       on  after battery demand > PEAK_POWER_THRESHOLD for 30 s
+//                 off after battery demand < PEAK_POWER_THRESHOLD − 500 W for 30 s
+//
+//  1c. GRID CHARGE REQUEST
+//
+//      manual flag ON                 → request = flag wattage until flag.ChargeUntil
+//        (flag expired → flag is switched off, no request)
+//      else scheduled cheap period    → request = GRID_CHARGING_POWER until the end of that period
+//        but only while house load < 1000 W and solar ≤ GRID_CHARGING_POWER
+//      less than 1 minute left        → no request
+//
+//  1d. MODE DECISION — first matching row wins
+//
+//      ┌───┬───────────────────────┬──────────────────────────────────┬──────────────────────┬──────────────────────┐
+//      │ # │ mode                  │ when                             │ SolarEdge            │ Anker                │
+//      ├───┼───────────────────────┼──────────────────────────────────┼──────────────────────┼──────────────────────┤
+//      │ 1 │ GridChargeSolarEdge   │ request && !SE full              │ CHARGE P             │ HOLD                 │
+//      │ 2 │ GridChargeAnker       │ request && SE full && !ANK full  │ HOLD                 │ CHARGE P             │
+//      │ 3 │ AllFull (+ manual off)│ request && SE full && ANK full   │ self-consumption     │ HOLD                 │
+//      ├───┼───────────────────────┼──────────────────────────────────┼──────────────────────┼──────────────────────┤
+//      │ 4 │ Peak                  │ PEAK && !SE empty                │ self-consumption     │ DISCHARGE            │
+//      │   │                       │                                  │ (covers ≤ 5 kW)      │ demand − 5 kW        │
+//      ├───┼───────────────────────┼──────────────────────────────────┼──────────────────────┼──────────────────────┤
+//      │ 5 │ SurplusToSolarEdge    │ surplus && !SE full              │ self-consumption     │ HOLD                 │
+//      │ 6 │ SurplusToAnker        │ surplus && SE full && !ANK full  │ HOLD                 │ CHARGE surplus       │
+//      │ 7 │ AllFull               │ surplus && SE full && ANK full   │ self-consumption     │ HOLD                 │
+//      ├───┼───────────────────────┼──────────────────────────────────┼──────────────────────┼──────────────────────┤
+//      │ 8 │ AnkerSelfConsumption  │ importing && SE empty            │ HOLD (takes PV)      │ self-consumption     │
+//      │ 9 │ SolarEdgeSelfConsump. │ everything else                  │ self-consumption     │ HOLD                 │
+//      └───┴───────────────────────┴──────────────────────────────────┴──────────────────────┴──────────────────────┘
+//
+//      CHARGE P (grid charging): P = request power + solar − house load, so the grid import stays at
+//                 the requested power whatever the house does. SE ≤ 5000 W, ANK ≤ min(ANKER_MAX_POWER,
+//                 RechargeablePower). P < 100 W (house uses it all) → no grid charging, rows 4–9 apply.
+//      DISCHARGE (peak): a FIXED Anker setpoint = min(ANKER_MAX_POWER, DischargeablePower,
+//                 battery demand − SOLAREDGE_MAX_DISCHARGE_POWER); SE self-consumption covers the rest
+//                 (≤ 5 kW). Only SE follows the meter, so they never fight.
+//      CHARGE surplus: Anker charge = surplus − SE charge (≈ export + what the Anker already takes),
+//                 capped like above. Below 100 W → HOLD.
+//      "surplus" = surplus > 100 W, and once in a surplus mode it stays until surplus < −100 W.
+//      Without a (reachable) Anker battery, rows 2, 4, 6 and 8 never match: SolarEdge-only behaviour.
+//
+//      Example day:
+//        07:00 sun comes up, SE at 40 %        → SurplusToSolarEdge   (SE charges, ANK idle)
+//        12:30 SE reaches 99 %                 → SurplusToAnker       (SE held, ANK charges the export)
+//        15:00 ANK 99 %                        → AllFull              (export, or export limit if price < 0)
+//        19:00 sauna on: demand 7.2 kW for 30 s→ Peak                 (SE ~5 kW + ANK fixed 2.2 kW)
+//        21:00 sauna off                       → SolarEdgeSelfConsumption
+//        02:30 SE drops to 2 %                 → AnkerSelfConsumption (SE held, ANK follows the meter)
+//        03:30 scheduled cheap period          → GridChargeSolarEdge  (SE charges, ANK held)
+//
+//  1e. EXPORT LIMITATION  (when the injection price is negative)
+//
+//      LIMIT export to 0 W  when price < 0 && no battery charges > 100 W && NOT(SE full && ANK not full)
+//      RESET the limitation when price ≥ 0 || a battery charges > 250 W  ||    (SE full && ANK not full)
+//      Needs 2 consecutive decisions and at least 10 min since the previous switch.
+//      (SE full && ANK not full): the Anker battery only sees surplus as export, so a 0 W export
+//      limit would curtail the PV before the Anker battery could ever store it.
+//
+//  1f. SENDING COMMANDS  (throttled, the "HOLD" side is always written first)
+//
+//      SolarEdge: on change (or ≥ 100 W power change), when the inverter reports another control
+//                 mode than expected, or every 2 min (HOLD/CHARGE) / 15 min (self-consumption).
+//      Anker:     on change (or ≥ 50 W setpoint change), when the device reports another work mode or
+//                 setpoint than expected, or every 2 min.
+//
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+//  STEP 2 — PrepareCheapestPeriods  (for TODAY and TOMORROW)
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+//
+//      DAY_AHEAD_ENERGY_PRICES (date) ──sort by price, then time, number 1..N──► DAY_AHEAD_CHEAPEST_ENERGY_PRICES
+//      Only periods whose From is not present yet are inserted; existing rows (and ShouldCharge) stay.
+//      No prices for that date yet → nothing happens.
+//
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+//  STEP 3 — UpdateChargingSchedule  (plans which periods get ShouldCharge = true)
+// ────────────────────────────────────────────────────────────────────────────────────────────────
+//
+//  Both batteries are simulated as ONE battery:
+//      capacity = SE max energy + ANKER_BATTERY_CAPACITY
+//      level    = (SE energy + ANK energy) ÷ capacity
+//
+//  Quarter-hour by quarter-hour from now until the end of tomorrow (consumption profile corrected for
+//  Anker charging/discharging, see ANKER_ENERGY_HISTORY):
+//
+//      level(t) = clamp( level(t−1) + (solar − consumption + grid charging) ÷ capacity × 100 , 0, 100 )
+//      grid charging = GRID_CHARGING_POWER ÷ 4 Wh in periods that are already scheduled
+//
+//  LOWEST/HIGHEST level are tracked where prices are known, then at most one change per rule:
+//
+//      A  LOWEST < MIN                       → SCHEDULE the cheapest unscheduled period before LOWEST
+//      B  LOWEST ≥ MIN + one period %        → UNSCHEDULE the most expensive scheduled period before LOWEST
+//         MIN ≤ LOWEST < MIN + one period %  → dead band, nothing changes
+//      C  HIGHEST ≥ 99 %                     → UNSCHEDULE the most expensive scheduled period before HIGHEST
+//
+//      one period % = GRID_CHARGING_POWER ÷ 4 ÷ capacity × 100
+//
+// ════════════════════════════════════════════════════════════════════════════════════════════════
+public interface IHomeBatteryManagementHelper
+{
+    Task ControlBatteries(HomeBatteryManagementState state, CancellationToken cancellationToken);
+    Task ApplyFallback(HomeBatteryManagementState state);
+    Task PrepareCheapestPeriods(CancellationToken cancellationToken);
+    Task UpdateChargingSchedule(CancellationToken cancellationToken);
+}
+
+public class HomeBatteryManagementHelper : IHomeBatteryManagementHelper
+{
+    private const int DefaultMinimumBatteryLevel = 10;
+    private static readonly TimeSpan SolarEdgeHoldDuration = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan ActiveCommandRefreshInterval = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan SelfConsumptionRefreshInterval = TimeSpan.FromMinutes(15);
+
+    private readonly IForecastService _forecastService;
+    private readonly IModbusService _modbusService;
+    private readonly IAnkerModbusService _ankerModbusService;
+    private readonly IConfiguration _configuration;
+    private readonly IMemoryCache _memoryCache;
+    private readonly IDayAheadEnergyPricesRepository _dayAheadEnergyPricesRepository;
+    private readonly ISolarPowerHistoryRepository _solarPowerHistoryRepository;
+    private readonly IEnergyForecastsRepository _energyForecastsRepository;
+    private readonly IFlagRepository _flagRepository;
+    private readonly ILogger<HomeBatteryManagementHelper> _logger;
+
+    public HomeBatteryManagementHelper(
+        IForecastService forecastService,
+        IModbusService modbusService,
+        IAnkerModbusService ankerModbusService,
+        IConfiguration configuration,
+        IMemoryCache memoryCache,
+        IDayAheadEnergyPricesRepository dayAheadEnergyPricesRepository,
+        ISolarPowerHistoryRepository solarPowerHistoryRepository,
+        IEnergyForecastsRepository energyForecastsRepository,
+        IFlagRepository flagRepository,
+        ILogger<HomeBatteryManagementHelper> logger)
+    {
+        _forecastService = forecastService;
+        _modbusService = modbusService;
+        _ankerModbusService = ankerModbusService;
+        _configuration = configuration;
+        _memoryCache = memoryCache;
+        _dayAheadEnergyPricesRepository = dayAheadEnergyPricesRepository;
+        _solarPowerHistoryRepository = solarPowerHistoryRepository;
+        _energyForecastsRepository = energyForecastsRepository;
+        _flagRepository = flagRepository;
+        _logger = logger;
+    }
+
+    private int AnkerCapacity => _configuration.GetValue("ANKER_BATTERY_CAPACITY", 0);
+
+    private HomeBatteryManagementSettings Settings => new()
+    {
+        GridChargingPower = _configuration.GetValue<int>("GRID_CHARGING_POWER"),
+        AnkerMaximumPower = _configuration.GetValue("ANKER_MAX_POWER", 3500),
+        SolarEdgeMaximumDischargePower = _configuration.GetValue("SOLAREDGE_MAX_DISCHARGE_POWER", 5000),
+        PeakThreshold = _configuration.GetValue("PEAK_POWER_THRESHOLD", 5000)
+    };
+
+    public async Task ControlBatteries(HomeBatteryManagementState state, CancellationToken cancellationToken)
+    {
+        var now = DateTime.Now;
+        var settings = Settings;
+
+        var solarEdge = await _modbusService.GetBulkOverview();
+        var anker = await TryGetAnkerOverview();
+        var gridChargeRequest = await GetGridChargeRequest(now, settings);
+        var energyPrice = await _dayAheadEnergyPricesRepository.GetEnergyPriceForTimestamp(now);
+
+        var input = new HomeBatteryManagementInput
+        {
+            Now = now,
+            SolarPower = solarEdge.CurrentSolarPower,
+            SolarEdgeBatteryPower = solarEdge.CurrentBatteryPower,
+            GridPower = solarEdge.CurrentGridPower,
+            SolarEdgeLevel = solarEdge.BatteryLevel,
+            AnkerAvailable = anker is not null,
+            AnkerAcPower = anker is not null ? -anker.CurrentActivePower : 0M,
+            AnkerLevel = anker?.BatteryLevel ?? 0M,
+            AnkerRechargeablePower = anker?.RechargeablePower ?? 0M,
+            AnkerDischargeablePower = anker?.DischargeablePower ?? 0M,
+            GridChargeRequest = gridChargeRequest,
+            InjectionPrice = energyPrice.InjectionCentsPerKWh,
+            HasExportLimitation = solarEdge.HasExportLimitation
+        };
+
+        var previousMode = state.LastMode;
+        var decision = HomeBatteryManagementRules.Decide(input, state, settings);
+
+        if (decision.Mode != previousMode)
+        {
+            _logger.LogInformation(
+                "Home battery mode {PreviousMode} → {Mode} (house {HouseLoad}W, solar {Solar}W, grid {Grid}W, SE {SolarEdgeLevel}%, ANK {AnkerLevel}%): SolarEdge {SolarEdgeCommand}, Anker {AnkerCommand}",
+                previousMode, decision.Mode, Math.Round(input.HouseLoad), Math.Round(input.SolarPower), Math.Round(input.GridPower),
+                Math.Round(input.SolarEdgeLevel), Math.Round(input.AnkerLevel), decision.SolarEdge, decision.Anker);
+        }
+
+        if (decision.StopManualCharging)
+        {
+            _logger.LogInformation("Both home batteries are full: stopping manual grid charging");
+            await _flagRepository.SetManualHomeBatteryChargeFlag(false, 0, DateTime.MinValue);
+        }
+
+        // Release the battery that has to stop first, so both never follow the grid meter at the same time.
+        if (decision.SolarEdge.Type == SolarEdgeCommandType.Hold)
+        {
+            await ApplySolarEdgeCommand(decision.SolarEdge, solarEdge, state, now);
+            await ApplyAnkerCommand(decision.Anker, anker, state, now);
+        }
+        else
+        {
+            await ApplyAnkerCommand(decision.Anker, anker, state, now);
+            await ApplySolarEdgeCommand(decision.SolarEdge, solarEdge, state, now);
+        }
+
+        await ApplyExportLimitation(decision.LimitExport, input);
+    }
+
+    public async Task ApplyFallback(HomeBatteryManagementState state)
+    {
+        _logger.LogWarning("Applying home battery fallback: SolarEdge self-consumption, Anker on hold");
+
+        try
+        {
+            await _modbusService.StopChargingBattery();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Home battery fallback could not switch the SolarEdge battery to self-consumption");
+        }
+
+        if (AnkerCapacity > 0)
+        {
+            try
+            {
+                await _ankerModbusService.SetActivePower(0);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Home battery fallback could not put the Anker battery on hold");
+            }
+        }
+
+        state.LastMode = null;
+        state.LastSolarEdgeCommand = null;
+        state.LastAnkerCommand = null;
+    }
+
+    private async Task<AnkerModbusDataSet?> TryGetAnkerOverview()
+    {
+        if (AnkerCapacity <= 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await _ankerModbusService.GetBulkOverview();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Anker battery is not reachable, continuing with the SolarEdge battery only");
+            return null;
+        }
+    }
+
+    private async Task<GridChargeRequest?> GetGridChargeRequest(DateTime now, HomeBatteryManagementSettings settings)
+    {
+        var manualChargingFlag = await _flagRepository.GetManualHomeBatteryChargeFlag();
+        if (manualChargingFlag.ShouldCharge)
+        {
+            if (manualChargingFlag.ChargeUntil > now)
+            {
+                return new GridChargeRequest(true, manualChargingFlag.ChargeWattage, manualChargingFlag.ChargeUntil);
+            }
+
+            _logger.LogInformation("Manual home battery charging expired at {ChargeUntil}", manualChargingFlag.ChargeUntil);
+            await _flagRepository.SetManualHomeBatteryChargeFlag(false, 0, DateTime.MinValue);
+        }
+
+        var currentPeriod = await _dayAheadEnergyPricesRepository.GetCheapestEnergyPriceForTimestamp(now);
+        if (currentPeriod.To > now && currentPeriod.ShouldCharge)
+        {
+            return new GridChargeRequest(false, settings.GridChargingPower, currentPeriod.To);
+        }
+
+        return null;
+    }
+
+    private async Task ApplySolarEdgeCommand(SolarEdgeCommand command, ModbusDataSet current, HomeBatteryManagementState state, DateTime now)
+    {
+        var last = state.LastSolarEdgeCommand;
+        var changed = last is null || last.Type != command.Type || Math.Abs(last.Power - command.Power) >= 100;
+        var expectedControlMode = command.Type == SolarEdgeCommandType.SelfConsumption ? StorageControlMode.MaximizeSelfConsumption : StorageControlMode.RemoteControl;
+        var mismatch = current.StorageControlMode != expectedControlMode;
+        var refreshInterval = command.Type == SolarEdgeCommandType.SelfConsumption ? SelfConsumptionRefreshInterval : ActiveCommandRefreshInterval;
+        var due = now - state.LastSolarEdgeCommandSent >= refreshInterval;
+
+        if (!changed && !mismatch && !due)
+        {
+            return;
+        }
+
+        switch (command.Type)
+        {
+            case SolarEdgeCommandType.SelfConsumption:
+                await _modbusService.StopChargingBattery();
+                break;
+            case SolarEdgeCommandType.Hold:
+                await _modbusService.HoldBattery(SolarEdgeHoldDuration);
+                break;
+            case SolarEdgeCommandType.Charge:
+                await _modbusService.StartChargingBattery(command.Duration, command.Power);
+                break;
+        }
+
+        state.LastSolarEdgeCommand = command;
+        state.LastSolarEdgeCommandSent = now;
+    }
+
+    private async Task ApplyAnkerCommand(AnkerCommand command, AnkerModbusDataSet? current, HomeBatteryManagementState state, DateTime now)
+    {
+        if (current is null)
+        {
+            return;
+        }
+
+        var last = state.LastAnkerCommand;
+        var changed = last is null || last.Type != command.Type || Math.Abs(last.Power - command.Power) >= 50;
+        var mismatch = command.Type == AnkerCommandType.SelfConsumption
+            ? current.WorkMode != AnkerWorkMode.SelfConsumption
+            : current.WorkMode != AnkerWorkMode.ThirdPartyControl || Math.Abs(current.ActivePowerControl - command.Power) >= 50;
+        var due = now - state.LastAnkerCommandSent >= ActiveCommandRefreshInterval;
+
+        if (!changed && !mismatch && !due)
+        {
+            return;
+        }
+
+        if (command.Type == AnkerCommandType.SelfConsumption)
+        {
+            await _ankerModbusService.SetSelfConsumption();
+        }
+        else
+        {
+            await _ankerModbusService.SetActivePower(command.Power);
+        }
+
+        state.LastAnkerCommand = command;
+        state.LastAnkerCommandSent = now;
+    }
+
+    private async Task ApplyExportLimitation(bool? limitExport, HomeBatteryManagementInput input)
+    {
+        if (limitExport == true)
+        {
+            _logger.LogInformation("Stop exporting energy: injection price is {InjectionPrice} and no battery can store the surplus", input.InjectionPrice);
+            await _modbusService.SetExportLimitation(0);
+        }
+        else if (limitExport == false)
+        {
+            _logger.LogInformation("Start exporting energy: injection price is {InjectionPrice} or a battery can store the surplus", input.InjectionPrice);
+            await _modbusService.ResetExportLimitation();
+        }
+    }
+
+    public async Task UpdateChargingSchedule(CancellationToken cancellationToken)
+    {
+        var gridChargingPower = _configuration.GetValue<int>("GRID_CHARGING_POWER");
+        var minimumBatteryLevel = _configuration.GetValue("MINIMUM_BATTERY_LEVEL", DefaultMinimumBatteryLevel);
+
+        // Gets the solar forecast.
+        var solarForecast = await GetSolarForecast();
+
+        // Both batteries are simulated as one battery.
+        var (currentBatteryLevel, maximumBatteryEnergy) = await GetCombinedBatteryLevel();
+        if (maximumBatteryEnergy <= 0)
+        {
+            _logger.LogWarning("No battery capacity available; keeping the current charging schedule");
+            return;
+        }
+
+        var now = DateTime.Now.TimeOfDay;
+
+        // Estimate when battery will be empty based on historic consumption.
+        var averageEnergyConsumption = await _solarPowerHistoryRepository.GetAverageEnergyConsumption(DateTime.Today, cancellationToken);
+        if (averageEnergyConsumption.Count == 0)
+        {
+            _logger.LogWarning("No energy consumption history available; keeping the current charging schedule");
+            return;
+        }
+
+        ReorderAverageEnergyConsumption(averageEnergyConsumption, now);
+        var cumulativeBatteryLevel = currentBatteryLevel;
+        var currentDateTime = DateTime.Today;
+        var lowestBatteryLevel = (BatteryLevel: (int)Math.Round(cumulativeBatteryLevel), Timestamp: DateTime.MaxValue);
+        var highestBatteryLevel = (BatteryLevel: (int)Math.Round(cumulativeBatteryLevel), Timestamp: DateTime.MinValue);
+        for (int i = 0; i < averageEnergyConsumption.Count; i++)
+        {
+            var timeOfDay = averageEnergyConsumption[i].TimeOfDay;
+
+            var dateTime = timeOfDay >= now ? DateTime.Today.Add(timeOfDay) : DateTime.Today.AddDays(1).Add(timeOfDay);
+            currentDateTime = dateTime > currentDateTime ? dateTime : DateTime.Today.AddDays(1).Add(timeOfDay);
+
+            var forecastedSolarEnergy = FindForecastedSolarEnergy(solarForecast, currentDateTime);
+
+            var consumption = averageEnergyConsumption[i].Consumption;
+            var energyToBattery = forecastedSolarEnergy - consumption;
+
+            // Periods that are already scheduled add the grid charging energy.
+            var cheapestEnergyPriceEntry = await _dayAheadEnergyPricesRepository.GetCheapestEnergyPriceForTimestamp(currentDateTime);
+            if (cheapestEnergyPriceEntry.ShouldCharge)
+            {
+                energyToBattery = (int)Math.Round(gridChargingPower / 4M) - consumption + forecastedSolarEnergy;
+            }
+
+            cumulativeBatteryLevel += energyToBattery / maximumBatteryEnergy * 100M;
+            cumulativeBatteryLevel = Math.Clamp(cumulativeBatteryLevel, 0, 100);
+
+            var estimatedBatteryLevel = (int)Math.Round(cumulativeBatteryLevel);
+            if (lowestBatteryLevel.Timestamp == DateTime.MaxValue || (estimatedBatteryLevel < lowestBatteryLevel.BatteryLevel && cheapestEnergyPriceEntry.EuroPerMWh.HasValue))
+            {
+                lowestBatteryLevel = (estimatedBatteryLevel, currentDateTime);
+            }
+
+            if (estimatedBatteryLevel > highestBatteryLevel.BatteryLevel && cheapestEnergyPriceEntry.EuroPerMWh.HasValue)
+            {
+                highestBatteryLevel = (estimatedBatteryLevel, currentDateTime);
+            }
+
+            await _energyForecastsRepository.SaveEnergyForecast(new EnergyForecastEntry
+            {
+                Date = currentDateTime,
+                EnergyConsumptionInWattHours = consumption,
+                SolarEnergyInWattHours = forecastedSolarEnergy,
+                EstimatedBatteryLevel = estimatedBatteryLevel
+            });
+        }
+
+        // One grid-charging period (15 minutes) adds this many percent to the batteries.
+        var chargingPeriodPercentage = gridChargingPower / 4M / maximumBatteryEnergy * 100M;
+
+        if (lowestBatteryLevel.BatteryLevel < minimumBatteryLevel)
+        {
+            // Batteries would drop below the minimum: schedule the cheapest unscheduled period before that moment.
+            var cheapestEnergyPrice = await _dayAheadEnergyPricesRepository.GetCheapestEnergyPriceUpToTimestamp(lowestBatteryLevel.Timestamp);
+            if (cheapestEnergyPrice != null)
+            {
+                _logger.LogInformation("Estimated battery level drops to {Level}% at {Timestamp}; scheduling grid charging between {From} and {To}", lowestBatteryLevel.BatteryLevel, lowestBatteryLevel.Timestamp, cheapestEnergyPrice.From, cheapestEnergyPrice.To);
+                await _dayAheadEnergyPricesRepository.SetEnergyPriceShouldCharge(cheapestEnergyPrice.Id, true);
+            }
+            else
+            {
+                _logger.LogWarning("Estimated battery level drops to {Level}% at {Timestamp}, but no cheapest energy price period is available to schedule", lowestBatteryLevel.BatteryLevel, lowestBatteryLevel.Timestamp);
+            }
+        }
+        else if (lowestBatteryLevel.BatteryLevel >= minimumBatteryLevel + chargingPeriodPercentage)
+        {
+            // More than one charging period of headroom above the minimum: drop the most expensive scheduled
+            // period. Removing one at a time (instead of clearing everything) keeps the schedule stable.
+            var mostExpensiveEnergyPrice = await _dayAheadEnergyPricesRepository.GetMostExpensiveEnergyPriceUpToTimestamp(lowestBatteryLevel.Timestamp);
+            if (mostExpensiveEnergyPrice != null)
+            {
+                _logger.LogInformation("Estimated battery level stays above {Level}%; unscheduling grid charging between {From} and {To}", lowestBatteryLevel.BatteryLevel, mostExpensiveEnergyPrice.From, mostExpensiveEnergyPrice.To);
+                await _dayAheadEnergyPricesRepository.SetEnergyPriceShouldCharge(mostExpensiveEnergyPrice.Id, false);
+            }
+        }
+
+        if (highestBatteryLevel.BatteryLevel >= 99)
+        {
+            var mostExpensiveEnergyPrice = await _dayAheadEnergyPricesRepository.GetMostExpensiveEnergyPriceUpToTimestamp(highestBatteryLevel.Timestamp);
+            if (mostExpensiveEnergyPrice != null)
+            {
+                await _dayAheadEnergyPricesRepository.SetEnergyPriceShouldCharge(mostExpensiveEnergyPrice.Id, false);
+            }
+        }
+    }
+
+    private async Task<(decimal Level, decimal MaximumEnergy)> GetCombinedBatteryLevel()
+    {
+        var solarEdge = await _modbusService.GetBatteryLevel();
+        var solarEdgeEnergy = solarEdge.Level / 100M * solarEdge.MaxEnergy;
+        var maximumEnergy = solarEdge.MaxEnergy;
+        var energy = solarEdgeEnergy;
+
+        if (AnkerCapacity > 0)
+        {
+            try
+            {
+                var anker = await _ankerModbusService.GetBatteryLevel();
+                maximumEnergy += AnkerCapacity;
+                energy += anker.Level / 100M * AnkerCapacity;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Anker battery level is not available; scheduling with the SolarEdge battery only");
+            }
+        }
+
+        return maximumEnergy > 0 ? (energy / maximumEnergy * 100M, maximumEnergy) : (0M, 0M);
+    }
+
+    private static int FindForecastedSolarEnergy(ForecastOverview solarForecast, DateTime dateTime)
+    {
+        // Normalize to the nearest 30-minute interval.
+        dateTime = dateTime.Minute == 0 || dateTime.Minute == 15
+            ? new DateTime(dateTime.Year, dateTime.Month, dateTime.Day, dateTime.Hour, 0, 0)
+            : new DateTime(dateTime.Year, dateTime.Month, dateTime.Day, dateTime.Hour, 30, 0);
+
+        var period = solarForecast.WattHourPeriods.FirstOrDefault(x => x.Timestamp == dateTime);
+
+        // Each period represents 30 minutes, so we take half of the watt hours for 15 minutes.
+        return period != null ? (int)Math.Round(period.WattHours / 2M) : 0;
+    }
+
+    // Rotates the profile so it starts at the current time and covers the rest of today and all of tomorrow.
+    private static void ReorderAverageEnergyConsumption(List<ConsumptionPerFifteenMinutes> averageEnergyConsumption, TimeSpan now)
+    {
+        var splitIndex = averageEnergyConsumption.FindIndex(x => x.TimeOfDay >= now);
+        if (splitIndex == -1)
+        {
+            return;
+        }
+
+        var entriesBeforeNow = averageEnergyConsumption.Take(splitIndex).ToList();
+        var entriesFromNow = averageEnergyConsumption.Skip(splitIndex).ToList();
+
+        averageEnergyConsumption.Clear();
+        averageEnergyConsumption.AddRange(entriesFromNow);
+        averageEnergyConsumption.AddRange(entriesBeforeNow);
+        averageEnergyConsumption.AddRange(entriesFromNow);
+    }
+
+    public async Task PrepareCheapestPeriods(CancellationToken cancellationToken)
+    {
+        var today = DateTime.Today;
+
+        await PrepareCheapestPeriodsForDate(today, cancellationToken);
+        await PrepareCheapestPeriodsForDate(today.AddDays(1), cancellationToken);
+    }
+
+    // Adds any price periods that are not yet present in the cheapest-periods table. A previous run may
+    // have been interrupted halfway, so only checking whether any entry exists would leave gaps forever.
+    private async Task PrepareCheapestPeriodsForDate(DateTime date, CancellationToken cancellationToken)
+    {
+        var prices = await _dayAheadEnergyPricesRepository.GetEnergyPriceForDate(date, cancellationToken);
+        if (prices.Count == 0)
+        {
+            return;
+        }
+
+        var existingPeriods = await _dayAheadEnergyPricesRepository.GetCheapestEnergyPriceForDate(date, cancellationToken);
+        var existingFrom = existingPeriods.Select(x => x.From).ToHashSet();
+
+        var order = 0;
+        var missingPeriods = prices
+            .OrderBy(x => x.EuroPerMWh)
+            .ThenBy(x => x.From)
+            .Select(price => new DayAheadCheapestEnergyPricesEntry
+            {
+                From = price.From,
+                To = price.To,
+                Order = ++order,
+                EuroPerMWh = price.EuroPerMWh
+            })
+            .Where(x => !existingFrom.Contains(x.From))
+            .ToList();
+
+        if (missingPeriods.Count == 0)
+        {
+            return;
+        }
+
+        _logger.LogInformation("Adding {Count} missing cheapest energy price periods for {Date}", missingPeriods.Count, date);
+        await _dayAheadEnergyPricesRepository.AddCheapestEnergyPrices(missingPeriods, cancellationToken);
+    }
+
+    private async Task<ForecastOverview> GetSolarForecast()
+    {
+        var forecastCacheKey = "Cached-SolarForecastOverview";
+        if (_memoryCache.TryGetValue(forecastCacheKey, out ForecastOverview? cachedForecast) && cachedForecast is not null)
+        {
+            return cachedForecast;
+        }
+
+        const decimal LATITUDE = 51.06M;
+        const decimal LONGITUDE = 4.36M;
+        const byte DAMPING = 1;
+
+        // Gets the solar forecast estimates for today and for each solar orientation plane.
+        // 6 panels facing ZW, 3 panels facing NO, and 4 panels facing ZO.
+        var zw6 = await _forecastService.GetSolarForecastEstimate(LATITUDE, LONGITUDE, 39M, 43M, 2.4M, DAMPING);
+        var no3 = await _forecastService.GetSolarForecastEstimate(LATITUDE, LONGITUDE, 39M, -137M, 1.2M, DAMPING);
+        var zo4 = await _forecastService.GetSolarForecastEstimate(LATITUDE, LONGITUDE, 10M, -47M, 1.6M, DAMPING);
+
+        var result = new ForecastOverview
+        {
+            EstimatedWattHoursToday = zw6.EstimatedWattHoursToday + no3.EstimatedWattHoursToday + zo4.EstimatedWattHoursToday,
+            EstimatedWattHoursTomorrow = zw6.EstimatedWattHoursTomorrow + no3.EstimatedWattHoursTomorrow + zo4.EstimatedWattHoursTomorrow,
+            Sunrise = zw6.Sunrise,
+            Sunset = zw6.Sunset,
+            WattHourPeriods = BuildPeriods(zw6.WattHourPeriods, no3.WattHourPeriods, zo4.WattHourPeriods)
+        };
+
+        _memoryCache.Set(forecastCacheKey, result, TimeSpan.FromMinutes(30));
+        return result;
+    }
+
+    private static List<WattHourPeriod> BuildPeriods(List<WattHourPeriod> wattHourPeriods1, List<WattHourPeriod> wattHourPeriods2, List<WattHourPeriod> wattHourPeriods3)
+    {
+        var result = new List<WattHourPeriod>();
+
+        for (var i = 0; i < wattHourPeriods1.Count; i++)
+        {
+            result.Add(new WattHourPeriod
+            {
+                Timestamp = wattHourPeriods1[i].Timestamp,
+                WattHours = wattHourPeriods1[i].WattHours + wattHourPeriods2[i].WattHours + wattHourPeriods3[i].WattHours
+            });
+        }
+
+        return result;
+    }
+}

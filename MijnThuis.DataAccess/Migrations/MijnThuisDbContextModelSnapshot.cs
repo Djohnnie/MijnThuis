@@ -17,10 +17,49 @@ namespace MijnThuis.DataAccess.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.0")
+                .HasAnnotation("ProductVersion", "10.0.14")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
+
+            modelBuilder.Entity("MijnThuis.DataAccess.Entities.AnkerEnergyHistoryEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("ChargeEnergy")
+                        .HasPrecision(9, 3)
+                        .HasColumnType("decimal(9,3)");
+
+                    b.Property<DateTime>("DataCollected")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("Date")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("DischargeEnergy")
+                        .HasPrecision(9, 3)
+                        .HasColumnType("decimal(9,3)");
+
+                    b.Property<long>("SysId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("SysId"));
+
+                    b.HasKey("Id");
+
+                    SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("Id"), false);
+
+                    b.HasIndex("Date");
+
+                    b.HasIndex("SysId");
+
+                    SqlServerIndexBuilderExtensions.IsClustered(b.HasIndex("SysId"));
+
+                    b.ToTable("ANKER_ENERGY_HISTORY", (string)null);
+                });
 
             modelBuilder.Entity("MijnThuis.DataAccess.Entities.BatteryEnergyHistoryEntry", b =>
                 {
@@ -270,7 +309,7 @@ namespace MijnThuis.DataAccess.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<decimal>("EuroPerMWh")
+                    b.Property<decimal?>("EuroPerMWh")
                         .HasPrecision(9, 3)
                         .HasColumnType("decimal(9,3)");
 

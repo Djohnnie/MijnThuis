@@ -3,9 +3,79 @@ using MijnThuis.Integrations.Solar;
 
 namespace MijnThuis.Worker.Helpers;
 
-// Integrates instantaneous Modbus power readings into quarter-hour energy entries,
-// mirroring the layout of the SolarEdge energy history so the charging schedule
-// can be calculated without the SolarEdge API.
+// ════════════════════════════════════════════════════════════════════════════════════════════════
+//  MODBUS ENERGY ACCUMULATOR  (driven by ModbusEnergyHistoryWorker)
+// ════════════════════════════════════════════════════════════════════════════════════════════════
+//
+//  PURPOSE
+//  ───────
+//  Turns instantaneous Modbus power readings (W) into quarter-hour energy entries (Wh) with the
+//  same layout as the SolarEdge energy history (SOLAR_ENERGY_HISTORY), so the home battery
+//  charging schedule (average consumption profile) keeps working without the SolarEdge API.
+//
+//  WHEN
+//  ────
+//  The worker reads the Modbus bulk overview every 1 minute and calls AddSample(now, data).
+//  One accumulator instance lives for the lifetime of the worker (state is in memory only).
+//
+//      AddSample(t, data)
+//        1. previous sample exists AND 0 < (t − previous) ≤ 5 min ?
+//             YES → integrate the PREVIOUS sample's power over [previous, t]
+//             NO  → nothing integrated (first sample after start, or a gap > 5 min)
+//        2. remember (t, data) as the previous sample
+//        3. return every slot that has fully ended (slotStart + 15 min ≤ t)
+//
+//      The worker stores each returned slot, UNLESS a row with the same Date already exists
+//      (SolarEdge data, or an earlier run, always wins — rows are never overwritten).
+//
+//  INTEGRATION (zero-order hold, split on quarter-hour boundaries)
+//  ───────────────────────────────────────────────────────────────
+//  The power of a sample is assumed constant until the next sample arrives. When that interval
+//  crosses a quarter-hour boundary, it is split and each part goes to its own slot:
+//
+//           slot 10:00                      │ slot 10:15
+//      ─────────────────────────────────────┼──────────────────────────────►
+//                              10:14:30     │          10:15:30
+//                                 ● ─ ─ ─ ─ ┼ ─ ─ ─ ─ ─ ─ ●
+//                                 sample n  │           sample n+1
+//                                 P = 2000 W│
+//                                 ◄─ 30 s ─►│◄─ 30 s ──►
+//                       10:00 += 2000 W × 30 s ≈ 16.7 Wh
+//                                           │  10:15 += 2000 W × 30 s ≈ 16.7 Wh
+//
+//      At 10:15:30 slot 10:00 is complete → it is returned, values rounded to 3 decimals and
+//      DataCollected = 10:15:30.
+//
+//  POWER FLOW SPLIT (per sample)
+//  ─────────────────────────────
+//  Modbus sign conventions: battery power > 0 = charging,   < 0 = discharging
+//                           grid power    > 0 = exporting,  < 0 = importing
+//
+//      production = max(0, solar)            battery charge    = max(0,  battery)
+//      consumption = max(0, consumption)     battery discharge = max(0, −battery)
+//      export = max(0, grid)                 import            = max(0, −grid)
+//
+//      Consumption is covered in this priority order:      Production goes in this order:
+//
+//        consumption ──► 1. from SOLAR   (≤ production)      production ──► 1. to HOME    (= from solar)
+//                    ──► 2. from BATTERY (≤ discharge)                  ──► 2. to BATTERY (≤ charge)
+//                    ──► 3. from GRID    (≤ import)                     ──► 3. to GRID    (≤ export)
+//
+//        ImportToBattery = import − consumption from grid   (grid energy not used by the house)
+//
+//      Example: solar 3000 W, consumption 1000 W, battery +1500 W, grid +500 W
+//        ConsumptionFromSolar 1000 │ ProductionToHome 1000 │ ProductionToBattery 1500
+//        ProductionToGrid      500 │ Import 0              │ ImportToBattery 0
+//
+//  EDGE CASES
+//  ──────────
+//  • Worker (re)start in the middle of a quarter-hour → that first slot only contains the energy
+//    from the first sample's timestamp onwards (e.g. start at 10:07 → slot 10:00 only holds
+//    10:07–10:15), and is stored as such if no SolarEdge row exists.
+//  • Gap > 5 min between samples (Modbus failure) → that gap is NOT counted; the slot is too low.
+//  • Slots still in progress at shutdown are lost.
+//
+// ════════════════════════════════════════════════════════════════════════════════════════════════
 public class ModbusEnergyAccumulator
 {
     public static readonly TimeSpan SlotDuration = TimeSpan.FromMinutes(15);

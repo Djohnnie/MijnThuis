@@ -45,17 +45,38 @@ internal class SolarPowerHistoryRepository : ISolarPowerHistoryRepository
 
         var aMonthAgo = (latestDate.Value < date ? latestDate.Value : date).AddMonths(-1);
 
-        var energyConsumptionPerFifteenMinutes = await _dbContext.SolarEnergyHistory
+        var solarEnergy = await _dbContext.SolarEnergyHistory
+            .AsNoTracking()
             .Where(x => x.Date >= aMonthAgo)
+            .Select(x => new { x.Date, x.Consumption })
+            .ToListAsync(cancellationToken);
+
+        // The AC-coupled Anker battery sits behind the SolarEdge meter: its charging is counted as
+        // consumption and its discharging hides consumption, so both are corrected per quarter-hour.
+        var ankerEnergy = (await _dbContext.AnkerEnergyHistory
+            .AsNoTracking()
+            .Where(x => x.Date >= aMonthAgo)
+            .Select(x => new { x.Date, x.ChargeEnergy, x.DischargeEnergy })
+            .ToListAsync(cancellationToken))
+            .GroupBy(x => x.Date)
+            .ToDictionary(x => x.Key, x => (ChargeEnergy: x.Sum(y => y.ChargeEnergy), DischargeEnergy: x.Sum(y => y.DischargeEnergy)));
+
+        return solarEnergy
+            .Select(x => new
+            {
+                x.Date,
+                Consumption = ankerEnergy.TryGetValue(x.Date, out var anker)
+                    ? Math.Max(0M, x.Consumption - anker.ChargeEnergy + anker.DischargeEnergy)
+                    : x.Consumption
+            })
             .GroupBy(x => x.Date.TimeOfDay)
             .OrderBy(x => x.Key)
             .Select(x => new ConsumptionPerFifteenMinutes
             {
                 TimeOfDay = x.Key,
                 Consumption = (int)Math.Round(x.Average(p => p.Consumption))
-            }).ToListAsync(cancellationToken);
-
-        return energyConsumptionPerFifteenMinutes;
+            })
+            .ToList();
     }
 }
 

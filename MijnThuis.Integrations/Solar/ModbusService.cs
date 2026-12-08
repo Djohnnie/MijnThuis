@@ -15,6 +15,8 @@ public interface IModbusService
 
     Task StopChargingBattery();
 
+    Task HoldBattery(TimeSpan duration);
+
     Task<bool> HasExportLimitation();
 
     Task SetExportLimitation(float powerLimit);
@@ -94,6 +96,14 @@ internal class ModbusService : BaseService, IModbusService
         using var client = CreateHttpClient();
 
         var response = await client.PostAsync($"battery/stopCharging", null);
+        await EnsureSuccess(response);
+    }
+
+    public async Task HoldBattery(TimeSpan duration)
+    {
+        using var client = CreateHttpClient();
+
+        var response = await client.PostAsync($"battery/hold?durationInMinutes={(int)duration.TotalMinutes}", null);
         await EnsureSuccess(response);
     }
 

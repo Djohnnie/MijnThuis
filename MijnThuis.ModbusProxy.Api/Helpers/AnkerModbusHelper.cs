@@ -18,6 +18,10 @@ public interface IAnkerModbusHelper
     Task<AnkerModbusDataSet> GetBatteryLevel();
 
     Task<AnkerModbusDataSet> GetSettings();
+
+    Task SetSelfConsumption();
+
+    Task SetActivePower(int powerW);
 }
 
 public class AnkerModbusHelper : IAnkerModbusHelper
@@ -100,6 +104,61 @@ public class AnkerModbusHelper : IAnkerModbusHelper
 
             return MapSettings(MapControl(new AnkerModbusDataSet(), control), settings);
         }), absoluteExpirationInSeconds: 60);
+    }
+
+    public async Task SetSelfConsumption()
+    {
+        await WriteWithLock("self-consumption", async client =>
+        {
+            await client.SetWorkModeAsync(WorkMode.SelfConsumption);
+        });
+    }
+
+    // Positive power discharges the battery to the grid port, negative power charges it from the grid port.
+    public async Task SetActivePower(int powerW)
+    {
+        await WriteWithLock($"active power {powerW}W", async client =>
+        {
+            var control = await client.GetPlantControlAsync();
+            if (control.WorkMode != WorkMode.ThirdPartyControl)
+            {
+                await client.SetWorkModeAsync(WorkMode.ThirdPartyControl);
+            }
+
+            await client.SetActivePowerControlAsync(powerW);
+        });
+    }
+
+    private async Task WriteWithLock(string description, Func<AnkerSolixClient, Task> write)
+    {
+        if (string.IsNullOrWhiteSpace(_configuration.GetValue<string>("ANKER_MODBUS_ADDRESS")))
+        {
+            throw new InvalidOperationException("ANKER_MODBUS_ADDRESS is not configured.");
+        }
+
+        try
+        {
+            await _semaphoreSlim.WaitAsync();
+
+            await RetryOnFailure(async () =>
+            {
+                var startTimeStamp = Stopwatch.GetTimestamp();
+
+                var client = await Connect();
+                await write(client);
+
+                var stopTimeStamp = Stopwatch.GetTimestamp();
+                _logger.LogInformation("[{Timestamp}] Anker Modbus {Description} written in {ElapsedTime}ms", TimestampNow, description, (stopTimeStamp - startTimeStamp) / (Stopwatch.Frequency / 1000));
+
+                return true;
+            }, maxRetries: 3, delayMilliseconds: 500);
+        }
+        finally
+        {
+            _semaphoreSlim.Release();
+            _memoryCache.Remove("ANKER_MODBUS_BULK_DATA");
+            _memoryCache.Remove("ANKER_MODBUS_SETTINGS");
+        }
     }
 
     private static AnkerModbusDataSet MapInformation(AnkerModbusDataSet dataSet, PlantInformation information)
