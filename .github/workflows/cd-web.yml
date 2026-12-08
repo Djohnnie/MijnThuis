@@ -1,0 +1,126 @@
+name: CD - Web
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - 'MijnThuis.Dashboard.Web/**'
+      - 'MijnThuis.Integrations/**'
+      - 'MijnThuis.Application/**'
+      - 'MijnThuis.Contracts/**'
+      - 'MijnThuis.DataAccess/**'
+      - '.github/workflows/cd-web.yml'
+  workflow_dispatch:
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+          dotnet-quality: 'preview'
+
+      - name: Restore NuGet packages
+        run: dotnet restore MijnThuis.Dashboard.Web/MijnThuis.Dashboard.Web.csproj
+
+      - name: Publish
+        run: dotnet publish MijnThuis.Dashboard.Web/MijnThuis.Dashboard.Web.csproj --configuration Release --output MijnThuis.Dashboard.Web/bin/Release/publish
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Build and push Docker image
+        working-directory: MijnThuis.Dashboard.Web
+        run: |
+          docker build -t ${{ secrets.DOCKER_USERNAME }}/${{ secrets.WEB_IMAGE_NAME }} .
+          docker push ${{ secrets.DOCKER_USERNAME }}/${{ secrets.WEB_IMAGE_NAME }}
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build-and-push
+
+    steps:
+      - name: Deploy to remote server via SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USERNAME }}
+          password: ${{ secrets.SSH_PASSWORD }}
+          port: ${{ secrets.SSH_PORT }}
+          script: |
+            sudo /usr/local/bin/docker ps -q --filter "name=${{ secrets.WEB_CONTAINER_NAME }}" | grep -q . && sudo /usr/local/bin/docker stop ${{ secrets.WEB_CONTAINER_NAME }}
+
+            sudo /usr/local/bin/docker ps -a -q --filter "name=${{ secrets.WEB_CONTAINER_NAME }}" | grep -q . && sudo /usr/local/bin/docker rm ${{ secrets.WEB_CONTAINER_NAME }}
+
+            sudo /usr/local/bin/docker images -q ${{ secrets.DOCKER_USERNAME }}/${{ secrets.WEB_IMAGE_NAME }} | grep -q . && sudo /usr/local/bin/docker rmi ${{ secrets.DOCKER_USERNAME }}/${{ secrets.WEB_IMAGE_NAME }}
+
+            sudo /usr/local/bin/docker pull ${{ secrets.DOCKER_USERNAME }}/${{ secrets.WEB_IMAGE_NAME }}
+
+            sudo /usr/local/bin/docker run -d \
+              -e PORT='${{ secrets.WEB_PORT }}' \
+              -e PINCODE='${{ secrets.WEB_PINCODE }}' \
+              -e CONNECTION_STRING='${{ secrets.WEB_CONNECTION_STRING }}' \
+              -e CERTIFICATE_FILENAME='${{ secrets.WEB_CERTIFICATE_FILENAME }}' \
+              -e CERTIFICATE_PASSWORD='${{ secrets.WEB_CERTIFICATE_PASSWORD }}' \
+              -e SUPER_SECRET_ACCESS_KEY='${{ secrets.WEB_SUPER_SECRET_ACCESS_KEY }}' \
+              -e POWER_API_BASE_ADDRESS='${{ secrets.WEB_POWER_API_BASE_ADDRESS }}' \
+              -e TV_POWER_SWITCH_BASE_ADDRESS='${{ secrets.WEB_TV_POWER_SWITCH_BASE_ADDRESS }}' \
+              -e BUREAU_POWER_SWITCH_BASE_ADDRESS='${{ secrets.WEB_BUREAU_POWER_SWITCH_BASE_ADDRESS }}' \
+              -e VIJVER_POWER_SWITCH_BASE_ADDRESS='${{ secrets.WEB_VIJVER_POWER_SWITCH_BASE_ADDRESS }}' \
+              -e WAKE_ON_LAN_MAC_ADDRESS='${{ secrets.WEB_WAKE_ON_LAN_MAC_ADDRESS }}' \
+              -e WAKE_ON_LAN_IP_ADDRESS='${{ secrets.WEB_WAKE_ON_LAN_IP_ADDRESS }}' \
+              -e SOLAR_API_BASE_ADDRESS='${{ secrets.WEB_SOLAR_API_BASE_ADDRESS }}' \
+              -e SOLAR_APP_BASE_ADDRESS='${{ secrets.WEB_SOLAR_APP_BASE_ADDRESS }}' \
+              -e SOLAR_API_AUTH_TOKEN='${{ secrets.WEB_SOLAR_API_AUTH_TOKEN }}' \
+              -e SOLAR_APP_AUTH_USERNAME='${{ secrets.WEB_SOLAR_APP_AUTH_USERNAME }}' \
+              -e SOLAR_APP_AUTH_PASSWORD='${{ secrets.WEB_SOLAR_APP_AUTH_PASSWORD }}' \
+              -e SOLAR_SITE_ID='${{ secrets.WEB_SOLAR_SITE_ID }}' \
+              -e HEATING_API_BASE_ADDRESS='${{ secrets.WEB_HEATING_API_BASE_ADDRESS }}' \
+              -e HEATING_API_SUBSCRIPTION_KEY='${{ secrets.WEB_HEATING_API_SUBSCRIPTION_KEY }}' \
+              -e HEATING_API_AUTH_BASE_ADDRESS='${{ secrets.WEB_HEATING_API_AUTH_BASE_ADDRESS }}' \
+              -e HEATING_API_AUTH_SCOPE='${{ secrets.WEB_HEATING_API_AUTH_SCOPE }}' \
+              -e HEATING_API_AUTH_REDIRECT_URI='${{ secrets.WEB_HEATING_API_AUTH_REDIRECT_URI }}' \
+              -e HEATING_API_AUTH_CLIENT_ID='${{ secrets.WEB_HEATING_API_AUTH_CLIENT_ID }}' \
+              -e HEATING_API_AUTH_USERNAME='${{ secrets.WEB_HEATING_API_AUTH_USERNAME }}' \
+              -e HEATING_API_AUTH_PASSWORD='${{ secrets.WEB_HEATING_API_AUTH_PASSWORD }}' \
+              -e CAR_API_BASE_ADDRESS='${{ secrets.WEB_CAR_API_BASE_ADDRESS }}' \
+              -e CAR_API_AUTH_TOKEN='${{ secrets.WEB_CAR_API_AUTH_TOKEN }}' \
+              -e CAR_VIN_NUMBER='${{ secrets.WEB_CAR_VIN_NUMBER }}' \
+              -e CHARGER_API_BASE_ADDRESS='${{ secrets.WEB_CHARGER_API_BASE_ADDRESS }}' \
+              -e CHARGER_1_ID='${{ secrets.WEB_CHARGER_1_ID }}' \
+              -e CHARGER_2_ID='${{ secrets.WEB_CHARGER_2_ID }}' \
+              -e SAUNA_API_BASE_ADDRESS='${{ secrets.WEB_SAUNA_API_BASE_ADDRESS }}' \
+              -e SAUNA_API_AUTH_TOKEN='${{ secrets.WEB_SAUNA_API_AUTH_TOKEN }}' \
+              -e MODBUS_PROXY_BASE_ADDRESS='${{ secrets.WEB_MODBUS_PROXY_BASE_ADDRESS }}' \
+              -e MODBUS_PROXY_CLIENT_SECRET='${{ secrets.WEB_MODBUS_PROXY_CLIENT_SECRET }}' \
+              -e FORECAST_API_BASE_ADDRESS='${{ secrets.WEB_FORECAST_API_BASE_ADDRESS }}' \
+              -e FORECAST_API_KEY='${{ secrets.WEB_FORECAST_API_KEY }}' \
+              -e SMARTLOCK_API_BASE_ADDRESS='${{ secrets.WEB_SMARTLOCK_API_BASE_ADDRESS }}' \
+              -e SMARTLOCK_API_AUTH_TOKEN='${{ secrets.WEB_SMARTLOCK_API_AUTH_TOKEN }}' \
+              -e SMARTLOCK_ID='${{ secrets.WEB_SMARTLOCK_ID }}' \
+              -e AZURE_OPEN_AI_DEPLOYMENT_NAME='${{ secrets.WEB_AZURE_OPEN_AI_DEPLOYMENT_NAME }}' \
+              -e AZURE_OPEN_AI_ENDPOINT='${{ secrets.WEB_AZURE_OPEN_AI_ENDPOINT }}' \
+              -e AZURE_OPEN_AI_APIKEY='${{ secrets.WEB_AZURE_OPEN_AI_APIKEY }}' \
+              -e SPEECH_API_KEY='${{ secrets.WEB_SPEECH_API_KEY }}' \
+              -e SPEECH_REGION='${{ secrets.WEB_SPEECH_REGION }}' \
+              -e SPEECH_LANGUAGE='${{ secrets.WEB_SPEECH_LANGUAGE }}' \
+              -e THE_FRAME_MAC_ADDRESS='${{ secrets.WEB_THE_FRAME_MAC_ADDRESS }}' \
+              -e THE_FRAME_IP_ADDRESS='${{ secrets.WEB_THE_FRAME_IP_ADDRESS }}' \
+              -e THE_FRAME_APPNAME='${{ secrets.WEB_THE_FRAME_APPNAME }}' \
+              -e AIRCONDITIONING_IP_ADDRESS='${{ secrets.WEB_AIRCONDITIONING_IP_ADDRESS }}' \
+              -e AIRCONDITIONING_MAC_ADDRESS='${{ secrets.WEB_AIRCONDITIONING_MAC_ADDRESS }}' \
+              -v '${{ secrets.WEB_CERTIFICATE_PATH }}':/certificate \
+              --name ${{ secrets.WEB_CONTAINER_NAME }} \
+              --restart always \
+              --network host \
+              ${{ secrets.DOCKER_USERNAME }}/${{ secrets.WEB_IMAGE_NAME }}
