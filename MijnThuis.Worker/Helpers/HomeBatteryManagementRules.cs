@@ -14,7 +14,7 @@ public static class HomeBatteryManagementRules
     public const decimal ScheduledChargingMaximumHouseLoad = 1000M;
     public const decimal ScheduledChargingResumeHouseLoad = 800M;
     public const decimal ScheduledChargingResumeSolarMargin = 200M;
-    public const decimal SolarEdgePowerStep = 250M;
+    public const decimal SolarEdgePowerStep = 100M;
     public const decimal AnkerPowerStep = 100M;
     public const decimal SolarEdgeMaximumChargePower = 5000M;
     public const decimal ExportLimitBatteryIdlePower = 100M;

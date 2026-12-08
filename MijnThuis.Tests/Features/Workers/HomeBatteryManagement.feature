@@ -160,7 +160,7 @@ Scenario: A scheduled cheap period charges the SolarEdge battery and holds the A
 	And a scheduled cheap period ends in 30 minutes
 	When the batteries are checked
 	Then the mode should be GridChargeSolarEdge
-	And the SolarEdge battery should be "Charge 1500W for 00:30"
+	And the SolarEdge battery should be "Charge 1700W for 00:30"
 	And the Anker battery should be "Hold"
 
 Scenario: A full SolarEdge battery is held while the Anker battery charges from the grid
@@ -199,13 +199,13 @@ Scenario: A paused scheduled cheap period only resumes when the house uses less 
 Scenario: The grid charging setpoint is rounded down so small load changes don't cause new commands
 	Given the SolarEdge battery is at 40%
 	And the Anker battery is at 40%
-	And the house uses 380W
+	And the house uses 320W
 	And a scheduled cheap period ends in 30 minutes
 	When the batteries are checked
-	Then the SolarEdge battery should be "Charge 1500W for 00:30"
-	Given the house uses 480W
+	Then the SolarEdge battery should be "Charge 1600W for 00:30"
+	Given the house uses 390W
 	When the batteries are checked
-	Then the SolarEdge battery should be "Charge 1500W for 00:29"
+	Then the SolarEdge battery should be "Charge 1600W for 00:29"
 
 Scenario: A scheduled cheap period with less than a minute left does not charge
 	Given the SolarEdge battery is at 40%

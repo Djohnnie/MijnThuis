@@ -51,17 +51,17 @@ public class HomeBatteryManagementHelperTests
         A.CallTo(() => _flagRepository.GetManualHomeBatteryChargeFlag()).Returns(new ManualHomeBatteryChargeFlag
         {
             ShouldCharge = true,
-            ChargeWattage = 2000,
+            ChargeWattage = 1000,
             ChargeUntil = DateTime.Now.AddHours(10)
         });
-        SetSolarEdge(level: 50, gridPower: -300);
+        SetSolarEdge(level: 50, gridPower: -350);
         var helper = CreateHelper();
 
         await helper.ControlBatteries(new HomeBatteryManagementState(), CancellationToken.None);
 
-        // House uses 300W, so the battery gets 1700W rounded down to 1500W and the grid import stays below 2000W.
-        // Duration is capped at 8 hours.
-        A.CallTo(() => _modbusService.StartChargingBattery(A<TimeSpan>.That.Matches(x => x <= TimeSpan.FromHours(8) && x > TimeSpan.FromHours(7.9)), 1500))
+        // The flag wattage is ignored: the grid import is kept at GRID_CHARGING_POWER (2000W). The house uses 350W,
+        // so the battery gets 1650W rounded down to 1600W. Duration is capped at 8 hours.
+        A.CallTo(() => _modbusService.StartChargingBattery(A<TimeSpan>.That.Matches(x => x <= TimeSpan.FromHours(8) && x > TimeSpan.FromHours(7.9)), 1600))
             .MustHaveHappenedOnceExactly();
         A.CallTo(() => _ankerModbusService.SetActivePower(0)).MustHaveHappenedOnceExactly();
         A.CallTo(() => _flagRepository.SetManualHomeBatteryChargeFlag(A<bool>._, A<int>._, A<DateTime>._)).MustNotHaveHappened();

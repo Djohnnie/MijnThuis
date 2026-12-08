@@ -70,7 +70,7 @@ namespace MijnThuis.Worker.Helpers;
 //
 //  1c. GRID CHARGE REQUEST
 //
-//      manual flag ON                 → request = flag wattage until flag.ChargeUntil
+//      manual flag ON                 → request = GRID_CHARGING_POWER until flag.ChargeUntil
 //        (flag expired → flag is switched off, no request)
 //      else scheduled cheap period    → request = GRID_CHARGING_POWER until the end of that period
 //        PAUSED while house load ≥ 1000 W or solar > GRID_CHARGING_POWER (capacity tariff / enough sun);
@@ -101,7 +101,7 @@ namespace MijnThuis.Worker.Helpers;
 //
 //      CHARGE P (grid charging): P = request power + solar − house load, so the grid import stays at
 //                 the requested power whatever the house does. SE ≤ 5000 W, ANK ≤ min(ANKER_MAX_POWER,
-//                 RechargeablePower). Rounded DOWN to 250 W (SE) / 100 W (ANK) steps, so the setpoint
+//                 RechargeablePower). Rounded DOWN to 100 W steps, so the setpoint
 //                 doesn't change with every small load change and the import never exceeds the request.
 //                 P < 100 W (house uses it all) → no grid charging, rows 4–9 apply.
 //      DISCHARGE (peak): a FIXED Anker setpoint = min(ANKER_MAX_POWER, DischargeablePower,
@@ -349,7 +349,8 @@ public class HomeBatteryManagementHelper : IHomeBatteryManagementHelper
         {
             if (manualChargingFlag.ChargeUntil > now)
             {
-                return new GridChargeRequest(true, manualChargingFlag.ChargeWattage, manualChargingFlag.ChargeUntil);
+                // GRID_CHARGING_POWER is the capacity tariff limit, so it applies to manual charging as well.
+                return new GridChargeRequest(true, settings.GridChargingPower, manualChargingFlag.ChargeUntil);
             }
 
             _logger.LogInformation("Manual home battery charging expired at {ChargeUntil}", manualChargingFlag.ChargeUntil);
