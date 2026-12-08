@@ -12,6 +12,7 @@ public class GetSolarOverviewQueryHandler : IRequestHandler<GetSolarOverviewQuer
     private readonly ISolarService _solarService;
     private readonly IForecastService _forecastService;
     private readonly IModbusService _modbusService;
+    private readonly IAnkerModbusService _ankerModbusService;
     private readonly IMemoryCache _memoryCache;
     private readonly ILogger<GetSolarOverviewQueryHandler> _logger;
 
@@ -19,12 +20,14 @@ public class GetSolarOverviewQueryHandler : IRequestHandler<GetSolarOverviewQuer
         ISolarService solarService,
         IForecastService forecastService,
         IModbusService modbusService,
+        IAnkerModbusService ankerModbusService,
         IMemoryCache memoryCache,
         ILogger<GetSolarOverviewQueryHandler> logger)
     {
         _solarService = solarService;
         _forecastService = forecastService;
         _modbusService = modbusService;
+        _ankerModbusService = ankerModbusService;
         _memoryCache = memoryCache;
         _logger = logger;
     }
@@ -35,18 +38,20 @@ public class GetSolarOverviewQueryHandler : IRequestHandler<GetSolarOverviewQuer
         const decimal LONGITUDE = 4.36M;
         const byte DAMPING = 1;
 
+        var ankerTask = _ankerModbusService.TryGetOverview(_logger);
         var solarResult = await GetOverview();
         var batteryResult = await GetBatteryLevel();
         var energyResult = await GetEnergy();
         var zw6 = await GetForecast(LATITUDE, LONGITUDE, 28M, 43M, 2.4M, DAMPING);
         var no3 = await GetForecast(LATITUDE, LONGITUDE, 33M, -137M, 1.2M, DAMPING);
         var zo4 = await GetForecast(LATITUDE, LONGITUDE, 12M, -47M, 1.6M, DAMPING);
+        var ankerResult = await ankerTask;
 
         var result = new GetSolarOverviewResponse();
         result.CurrentSolarPower = solarResult.CurrentSolarPower / 1000M;
         result.CurrentBatteryPower = solarResult.CurrentBatteryPower / 1000M;
         result.CurrentGridPower = -solarResult.CurrentGridPower / 1000M;
-        result.CurrentConsumptionPower = solarResult.CurrentConsumptionPower / 1000M;
+        result.CurrentConsumptionPower = ankerResult.CorrectConsumption(solarResult.CurrentConsumptionPower) / 1000M;
         result.BatteryLevel = (int)Math.Round(batteryResult.Level);
         result.BatteryHealth = (int)Math.Round(batteryResult.Health);
         result.BatteryMaxEnergy = (int)Math.Round(batteryResult.MaxEnergy);
@@ -55,6 +60,7 @@ public class GetSolarOverviewQueryHandler : IRequestHandler<GetSolarOverviewQuer
         result.LastMonthEnergy = energyResult?.LastMonthEnergy / 1000M;
         result.SolarForecastToday = (zw6.EstimatedWattHoursToday + no3.EstimatedWattHoursToday + zo4.EstimatedWattHoursToday) / 1000M;
         result.SolarForecastTomorrow = (zw6.EstimatedWattHoursTomorrow + no3.EstimatedWattHoursTomorrow + zo4.EstimatedWattHoursTomorrow) / 1000M;
+        result.MapAnkerBattery(ankerResult);
 
         return result;
     }

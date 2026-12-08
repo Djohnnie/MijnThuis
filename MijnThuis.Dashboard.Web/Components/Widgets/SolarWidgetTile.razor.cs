@@ -1,5 +1,6 @@
 ﻿using MijnThuis.Contracts.Car;
 using MijnThuis.Contracts.Solar;
+using MudBlazor;
 
 namespace MijnThuis.Dashboard.Web.Components.Widgets;
 
@@ -20,6 +21,16 @@ public partial class SolarWidgetTile
     public int CurrentCarAmps { get; set; }
     public decimal CurrentCarPower { get; set; }
     public int BatteryLevel { get; set; }
+    public bool HasAnkerBattery { get; set; }
+    public decimal CurrentAnkerBatteryPower { get; set; }
+    public int AnkerBatteryLevel { get; set; }
+
+    public Color AnkerBatteryColor => Math.Round(CurrentAnkerBatteryPower, 2) switch
+    {
+        0M => Color.Default,
+        < 0M => Color.Secondary,
+        _ => Color.Success
+    };
 
     protected override Task OnAfterRenderAsync(bool firstRender)
     {
@@ -59,6 +70,9 @@ public partial class SolarWidgetTile
             CurrentCarPower = IsCarCharging ? (carResponse.ChargingAmps * 230 / 1000M) : 0M;
             CurrentHomePower = IsCarCharging ? solarResponse.CurrentConsumptionPower - (carResponse.ChargingAmps * 230 / 1000M) : solarResponse.CurrentConsumptionPower;
             BatteryLevel = solarResponse.BatteryLevel;
+            HasAnkerBattery = solarResponse.HasAnkerBattery;
+            CurrentAnkerBatteryPower = solarResponse.CurrentAnkerBatteryPower;
+            AnkerBatteryLevel = solarResponse.AnkerBatteryLevel;
             IsReady = true;
 
             await InvokeAsync(StateHasChanged);

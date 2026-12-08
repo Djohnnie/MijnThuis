@@ -1,6 +1,8 @@
 ﻿using Mapster;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using MijnThuis.Application.Solar;
 using MijnThuis.Contracts.Power;
 using MijnThuis.DataAccess;
 using MijnThuis.DataAccess.Repositories;
@@ -14,21 +16,27 @@ public class GetPowerOverviewQueryHandler : IRequestHandler<GetPowerOverviewQuer
     private readonly MijnThuisDbContext _dbContext;
     private readonly IPowerService _powerService;
     private readonly IModbusService _modbusService;
+    private readonly IAnkerModbusService _ankerModbusService;
     private readonly IDayAheadEnergyPricesRepository _energyPricesRepository;
     private readonly IFlagRepository _flagRepository;
+    private readonly ILogger<GetPowerOverviewQueryHandler> _logger;
 
     public GetPowerOverviewQueryHandler(
         MijnThuisDbContext dbContext,
         IPowerService powerService,
         IModbusService modbusService,
+        IAnkerModbusService ankerModbusService,
         IDayAheadEnergyPricesRepository energyPricesRepository,
-        IFlagRepository flagRepository)
+        IFlagRepository flagRepository,
+        ILogger<GetPowerOverviewQueryHandler> logger)
     {
         _dbContext = dbContext;
         _powerService = powerService;
         _modbusService = modbusService;
+        _ankerModbusService = ankerModbusService;
         _energyPricesRepository = energyPricesRepository;
         _flagRepository = flagRepository;
+        _logger = logger;
     }
 
     public async Task<GetPowerOverviewResponse> Handle(GetPowerOverviewQuery request, CancellationToken cancellationToken)
@@ -37,6 +45,7 @@ public class GetPowerOverviewQueryHandler : IRequestHandler<GetPowerOverviewQuer
         var tomorrow = today.AddDays(1);
         var powerResult = await _powerService.GetOverview();
         var consumptionResult = await _modbusService.GetOverview();
+        var ankerResult = await _ankerModbusService.TryGetOverview(_logger);
         var energyToday = await _dbContext.EnergyHistory
             .Where(x => x.Date.Date == today)
             .Select(x => new
@@ -76,7 +85,7 @@ public class GetPowerOverviewQueryHandler : IRequestHandler<GetPowerOverviewQuer
 
         var result = powerResult.Adapt<GetPowerOverviewResponse>();
         result.Description = negativePriceRange.Description;
-        result.CurrentConsumption = consumptionResult.CurrentConsumptionPower / 1000M;
+        result.CurrentConsumption = ankerResult.CorrectConsumption(consumptionResult.CurrentConsumptionPower) / 1000M;
         result.ImportToday = energyToday.Sum(x => x.ImportToday);
         result.ExportToday = energyToday.Sum(x => x.ExportToday);
         result.ImportThisMonth = energyThisMonth.Sum(x => x.ImportToday);

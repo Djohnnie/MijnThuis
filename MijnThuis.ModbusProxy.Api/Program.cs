@@ -21,6 +21,7 @@ builder.WebHost.ConfigureKestrel((context, options) =>
 });
 
 builder.Services.AddSingleton<IModbusHelper, ModbusHelper>();
+builder.Services.AddSingleton<IAnkerModbusHelper, AnkerModbusHelper>();
 builder.Services.AddMemoryCache();
 
 var app = builder.Build();
@@ -83,6 +84,32 @@ app.MapPost("/resetExportLimitation", async (IModbusHelper modbusHelper) =>
 {
     await modbusHelper.ResetExportLimitation();
     return Results.Ok();
+});
+
+var anker = app.MapGroup("/anker");
+
+anker.MapGet("/bulk", async (IAnkerModbusHelper ankerModbusHelper) =>
+{
+    var result = await ankerModbusHelper.GetBulkDataSet();
+    return Results.Ok(result);
+});
+
+anker.MapGet("/overview", async (IAnkerModbusHelper ankerModbusHelper) =>
+{
+    var result = await ankerModbusHelper.GetOverview();
+    return Results.Ok(result);
+});
+
+anker.MapGet("/battery", async (IAnkerModbusHelper ankerModbusHelper) =>
+{
+    var result = await ankerModbusHelper.GetBatteryLevel();
+    return Results.Ok(result);
+});
+
+anker.MapGet("/settings", async (IAnkerModbusHelper ankerModbusHelper) =>
+{
+    var result = await ankerModbusHelper.GetSettings();
+    return Results.Ok(result);
 });
 
 app.Run();

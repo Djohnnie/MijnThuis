@@ -22,6 +22,11 @@ public partial class SolarTile
     public string BatteryBar { get; set; }
     public int BatteryLevel { get; set; }
     public int BatteryHealth { get; set; }
+    public bool HasAnkerBattery { get; set; }
+    public decimal CurrentAnkerBatteryPower { get; set; }
+    public string AnkerBatteryBar { get; set; } = Icons.Material.Filled.Battery0Bar;
+    public int AnkerBatteryLevel { get; set; }
+    public int AnkerBatteryHealth { get; set; }
     public decimal? LastDayEnergy { get; set; }
     public decimal? LastMonthEnergy { get; set; }
     public decimal SolarForecastToday { get; set; }
@@ -87,6 +92,22 @@ public partial class SolarTile
                 _ => Icons.Material.Filled.Battery0Bar,
             };
             BatteryHealth = response.BatteryHealth;
+            HasAnkerBattery = response.HasAnkerBattery;
+            CurrentAnkerBatteryPower = response.CurrentAnkerBatteryPower;
+            AnkerBatteryLevel = response.AnkerBatteryLevel;
+            AnkerBatteryBar = AnkerBatteryLevel switch
+            {
+                < 10 => Icons.Material.Filled.Battery0Bar,
+                < 20 => Icons.Material.Filled.Battery1Bar,
+                < 30 => Icons.Material.Filled.Battery2Bar,
+                < 40 => Icons.Material.Filled.Battery3Bar,
+                < 60 => Icons.Material.Filled.Battery4Bar,
+                < 80 => Icons.Material.Filled.Battery5Bar,
+                < 100 => Icons.Material.Filled.Battery6Bar,
+                100 => Icons.Material.Filled.BatteryFull,
+                _ => Icons.Material.Filled.Battery0Bar,
+            };
+            AnkerBatteryHealth = response.AnkerBatteryHealth;
             SolarForecastToday = response.SolarForecastToday;
             SolarForecastTomorrow = response.SolarForecastTomorrow;
             IsReady = true;

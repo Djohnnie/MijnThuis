@@ -68,6 +68,9 @@ jobs:
               -e CERTIFICATE_PASSWORD='${{ secrets.PROXY_CERTIFICATE_PASSWORD }}' \
               -e MODBUS_ADDRESS='${{ secrets.PROXY_MODBUS_ADDRESS }}' \
               -e MODBUS_PORT='${{ secrets.PROXY_MODBUS_PORT }}' \
+              -e ANKER_MODBUS_ADDRESS='${{ secrets.PROXY_ANKER_MODBUS_ADDRESS }}' \
+              -e ANKER_MODBUS_PORT='${{ secrets.PROXY_ANKER_MODBUS_PORT }}' \
+              -e ANKER_MODBUS_UNIT_ID='${{ secrets.PROXY_ANKER_MODBUS_UNIT_ID }}' \
               -e CLIENT_SECRET='${{ secrets.PROXY_CLIENT_SECRET }}' \
               -v '${{ secrets.PROXY_CERTIFICATE_PATH }}':/certificate \
               --name ${{ secrets.PROXY_CONTAINER_NAME }} \

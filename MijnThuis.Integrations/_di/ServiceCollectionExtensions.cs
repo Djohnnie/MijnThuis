@@ -21,6 +21,7 @@ public static class ServiceCollectionExtensions
         services.AddTransient<IWakeOnLanService, WakeOnLanService>();
         services.AddScoped<ISolarService, SolarService>();
         services.AddScoped<IModbusService, ModbusService>();
+        services.AddScoped<IAnkerModbusService, AnkerModbusService>();
         services.AddScoped<IHeatingService, HeatingService>();
         services.AddScoped<ILampsService, LampsService>();
         services.AddTransient<ICarService, CarService>();

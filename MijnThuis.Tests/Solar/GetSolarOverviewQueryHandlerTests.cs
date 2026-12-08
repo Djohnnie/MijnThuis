@@ -16,6 +16,7 @@ public class GetSolarOverviewQueryHandlerTests
     private readonly ISolarService _solarService = A.Fake<ISolarService>();
     private readonly IForecastService _forecastService = A.Fake<IForecastService>();
     private readonly IModbusService _modbusService = A.Fake<IModbusService>();
+    private readonly IAnkerModbusService _ankerModbusService = A.Fake<IAnkerModbusService>();
 
     public GetSolarOverviewQueryHandlerTests()
     {
@@ -102,10 +103,63 @@ public class GetSolarOverviewQueryHandlerTests
         A.CallTo(() => _solarService.GetEnergy()).MustHaveHappenedOnceExactly();
     }
 
+    [Fact]
+    public async Task AnkerBatteryIsMappedAndConsumptionIsCorrectedForAnkerCharging()
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var handler = CreateHandler(cache);
+        A.CallTo(() => _ankerModbusService.GetOverview()).Returns(new AnkerBatteryOverview
+        {
+            CurrentBatteryPower = 1200M,
+            BatteryLevel = 42.4M,
+            BatteryHealth = 99.6M
+        });
+
+        var response = await handler.Handle(new GetSolarOverviewQuery(), CancellationToken.None);
+
+        response.HasAnkerBattery.ShouldBeTrue();
+        response.CurrentAnkerBatteryPower.ShouldBe(1.2M);
+        response.AnkerBatteryLevel.ShouldBe(42);
+        response.AnkerBatteryHealth.ShouldBe(100);
+        response.CurrentConsumptionPower.ShouldBe(1.8M);
+    }
+
+    [Fact]
+    public async Task ConsumptionIncludesAnkerDischargingPower()
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var handler = CreateHandler(cache);
+        A.CallTo(() => _ankerModbusService.GetOverview()).Returns(new AnkerBatteryOverview
+        {
+            CurrentBatteryPower = -800M
+        });
+
+        var response = await handler.Handle(new GetSolarOverviewQuery(), CancellationToken.None);
+
+        response.CurrentAnkerBatteryPower.ShouldBe(-0.8M);
+        response.CurrentConsumptionPower.ShouldBe(3.8M);
+    }
+
+    [Fact]
+    public async Task AnkerFailureDoesNotPreventSolarEdgeDataLoading()
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var handler = CreateHandler(cache);
+        A.CallTo(() => _ankerModbusService.GetOverview())
+            .ThrowsAsync(new HttpRequestException("Anker proxy request failed"));
+
+        var response = await handler.Handle(new GetSolarOverviewQuery(), CancellationToken.None);
+
+        response.HasAnkerBattery.ShouldBeFalse();
+        response.AnkerBatteryLevel.ShouldBe(0);
+        response.CurrentConsumptionPower.ShouldBe(3M);
+        response.BatteryLevel.ShouldBe(75);
+    }
+
     private GetSolarOverviewQueryHandler CreateHandler(IMemoryCache cache)
     {
         return new GetSolarOverviewQueryHandler(
-            _solarService, _forecastService, _modbusService, cache,
+            _solarService, _forecastService, _modbusService, _ankerModbusService, cache,
             NullLogger<GetSolarOverviewQueryHandler>.Instance);
     }
 }

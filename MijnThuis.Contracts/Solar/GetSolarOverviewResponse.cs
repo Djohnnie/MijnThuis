@@ -14,4 +14,8 @@ public record GetSolarOverviewResponse
     public int BatteryHealth { get; set; }
     public int BatteryMaxEnergy { get; set; }
     public bool HasExportLimitation { get; set; }
+    public bool HasAnkerBattery { get; set; }
+    public decimal CurrentAnkerBatteryPower { get; set; }
+    public int AnkerBatteryLevel { get; set; }
+    public int AnkerBatteryHealth { get; set; }
 }

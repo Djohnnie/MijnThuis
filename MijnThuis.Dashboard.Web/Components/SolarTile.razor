@@ -88,6 +88,25 @@
                     </div>
                 }
             </MudItem>
+            @if (IsReady && HasAnkerBattery)
+            {
+                <MudItem xs="6">
+                    <div class="data-cell">
+                        <MudTooltip Text="Huidig vermogen van de Anker batterij" Arrow="true" Placement="Placement.Right">
+                            <MudIcon Icon="@Icons.Material.Filled.BatteryChargingFull" Size="Size.Medium" Color="@(CurrentAnkerBatteryPower <= 0 ? Color.Secondary : Color.Tertiary)" />
+                        </MudTooltip>
+                        <MudText Typo="Typo.subtitle1">@String.Format("{0:F2}", CurrentAnkerBatteryPower) kW</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="data-cell">
+                        <MudTooltip Text="Anker batterij" Arrow="true" Placement="Placement.Left">
+                            <MudIcon Icon="@AnkerBatteryBar" Size="Size.Medium" Color="@(AnkerBatteryLevel > 0 ? Color.Tertiary : Color.Secondary)" />
+                        </MudTooltip>
+                        <MudText Typo="Typo.subtitle1">@AnkerBatteryLevel% (@AnkerBatteryHealth%)</MudText>
+                    </div>
+                </MudItem>
+            }
             <MudItem xs="6">
                 @if (IsReady)
                 {

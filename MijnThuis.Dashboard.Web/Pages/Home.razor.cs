@@ -49,6 +49,11 @@ public partial class Home : IDisposable
     public string BatterySolarBar { get; set; } = Icons.Material.Filled.Battery0Bar;
     public int BatteryLevel { get; set; }
     public int BatteryHealth { get; set; }
+    public bool HasAnkerBattery { get; set; }
+    public decimal CurrentAnkerBatteryPower { get; set; }
+    public string AnkerBatteryBar { get; set; } = Icons.Material.Filled.Battery0Bar;
+    public int AnkerBatteryLevel { get; set; }
+    public int AnkerBatteryHealth { get; set; }
     public decimal? LastDayEnergy { get; set; }
     public decimal? LastMonthEnergy { get; set; }
     public decimal SolarForecastToday { get; set; }
@@ -210,6 +215,22 @@ public partial class Home : IDisposable
                 _ => Icons.Material.Filled.Battery0Bar,
             };
             BatteryHealth = response.BatteryHealth;
+            HasAnkerBattery = response.HasAnkerBattery;
+            CurrentAnkerBatteryPower = response.CurrentAnkerBatteryPower;
+            AnkerBatteryLevel = response.AnkerBatteryLevel;
+            AnkerBatteryBar = AnkerBatteryLevel switch
+            {
+                < 10 => Icons.Material.Filled.Battery0Bar,
+                < 20 => Icons.Material.Filled.Battery1Bar,
+                < 30 => Icons.Material.Filled.Battery2Bar,
+                < 40 => Icons.Material.Filled.Battery3Bar,
+                < 60 => Icons.Material.Filled.Battery4Bar,
+                < 80 => Icons.Material.Filled.Battery5Bar,
+                < 100 => Icons.Material.Filled.Battery6Bar,
+                100 => Icons.Material.Filled.BatteryFull,
+                _ => Icons.Material.Filled.Battery0Bar,
+            };
+            AnkerBatteryHealth = response.AnkerBatteryHealth;
             SolarForecastToday = response.SolarForecastToday;
             SolarForecastTomorrow = response.SolarForecastTomorrow;
             SolarReady = true;
@@ -566,6 +587,8 @@ public partial class Home : IDisposable
 
     public string BatterySolarIconStyle => $"color: {(BatteryLevel > 30 ? "#4caf50" : "#ff9800")}; font-size: 1.5rem;";
     public string BatterySolarLargeIconStyle => $"font-size: 1.7rem; color: {(BatteryLevel > 30 ? "#4caf50" : "#ff9800")};";
+    public string AnkerBatteryIconStyle => $"color: {(AnkerBatteryLevel > 30 ? "#4caf50" : "#ff9800")}; font-size: 1.5rem;";
+    public string AnkerBatteryLargeIconStyle => $"font-size: 1.7rem; color: {(AnkerBatteryLevel > 30 ? "#4caf50" : "#ff9800")};";
     public string GridPowerIconStyle => $"color: {(CurrentGridPower > 0 ? "#f44336" : "#4caf50")}; font-size: 1.5rem;";
     public string PowerPeakIconStyle => $"color: {(PowerPeak >= 2.5M ? "#f44336" : "#90caf9")}; font-size: 1.5rem;";
     public string CarBatteryIconStyle => $"font-size: 1.7rem; color: {(CarBatteryLevel < 20 ? "#f44336" : CarBatteryLevel < 50 ? "#ff9800" : "#4caf50")};";

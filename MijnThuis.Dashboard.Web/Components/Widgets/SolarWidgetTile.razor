@@ -16,8 +16,28 @@
                     </MudStack>
                     <MudDivider Class="my-2" />
                 }
+                else if (HasAnkerBattery)
+                {
+                    <div style="visibility: hidden;" aria-hidden="true">
+                        <MudIcon Class="svg-center" Icon="@Icons.Material.Filled.BatteryChargingFull" Size="Size.Large" />
+                        <MudStack Class="my-0">
+                            <MudChip Class="mx-4" T="string" Variant="Variant.Text">@AnkerBatteryLevel%</MudChip>
+                            <MudChip Class="my-n3" T="string" Variant="Variant.Text">0.00 kW</MudChip>
+                        </MudStack>
+                        <MudIcon Class="svg-center" Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" />
+                    </div>
+                }
                 <MudIcon Class="svg-center" Icon="@Icons.Material.Filled.Home" Size="Size.Large" Title="Mijn huishouden" />
                 <MudChip Class="mx-3" T="string" Color="Color.Info" Variant="Variant.Text">@CurrentHomePower.ToString("F2") kW</MudChip>
+                @if (HasAnkerBattery)
+                {
+                    <MudIcon Class="svg-center" Icon="@(Math.Round(CurrentAnkerBatteryPower, 2) == 0M ? Icons.Material.Filled.MoreVert : Math.Round(CurrentAnkerBatteryPower, 2) < 0M ? Icons.Material.Filled.KeyboardDoubleArrowUp : Icons.Material.Filled.KeyboardDoubleArrowDown)" Color="@AnkerBatteryColor" Size="Size.Small" Title="Vermogen Anker thuisbatterij" />
+                    <MudIcon Class="svg-center" Icon="@Icons.Material.Filled.BatteryChargingFull" Size="Size.Large" Title="Anker SOLIX Solarbank Max AC Thuisbatterij" />
+                    <MudStack Class="my-0">
+                        <MudChip Class="mx-4" T="string" Color="Color.Default" Variant="Variant.Text">@AnkerBatteryLevel%</MudChip>
+                        <MudChip Class="my-n3" T="string" Color="@AnkerBatteryColor" Variant="Variant.Text">@Math.Abs(CurrentAnkerBatteryPower).ToString("F2") kW</MudChip>
+                    </MudStack>
+                }
             </div>
         </div>
         <div class="d-flex justify-center">
