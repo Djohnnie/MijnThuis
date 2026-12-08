@@ -22,7 +22,7 @@ public class GetSolarOverviewQueryHandlerTests
     {
         A.CallTo(() => _modbusService.GetOverview()).Returns(new SolarOverview
         {
-            CurrentSolarPower = 2500M,
+            CurrentSolarPower = 4500M,
             CurrentBatteryPower = 500M,
             CurrentGridPower = 1000M,
             CurrentConsumptionPower = 3000M,
@@ -56,7 +56,7 @@ public class GetSolarOverviewQueryHandlerTests
 
         var response = await handler.Handle(new GetSolarOverviewQuery(), CancellationToken.None);
 
-        response.CurrentSolarPower.ShouldBe(2.5M);
+        response.CurrentSolarPower.ShouldBe(4.5M);
         response.CurrentBatteryPower.ShouldBe(0.5M);
         response.CurrentGridPower.ShouldBe(-1M);
         response.CurrentConsumptionPower.ShouldBe(3M);
@@ -111,6 +111,7 @@ public class GetSolarOverviewQueryHandlerTests
         A.CallTo(() => _ankerModbusService.GetOverview()).Returns(new AnkerBatteryOverview
         {
             CurrentBatteryPower = 1200M,
+            CurrentAcPower = 1300M,
             BatteryLevel = 42.4M,
             BatteryHealth = 99.6M
         });
@@ -118,10 +119,10 @@ public class GetSolarOverviewQueryHandlerTests
         var response = await handler.Handle(new GetSolarOverviewQuery(), CancellationToken.None);
 
         response.HasAnkerBattery.ShouldBeTrue();
-        response.CurrentAnkerBatteryPower.ShouldBe(1.2M);
+        response.CurrentAnkerBatteryPower.ShouldBe(1.3M);
         response.AnkerBatteryLevel.ShouldBe(42);
         response.AnkerBatteryHealth.ShouldBe(100);
-        response.CurrentConsumptionPower.ShouldBe(1.8M);
+        response.CurrentConsumptionPower.ShouldBe(1.7M);
     }
 
     [Fact]
@@ -131,13 +132,14 @@ public class GetSolarOverviewQueryHandlerTests
         var handler = CreateHandler(cache);
         A.CallTo(() => _ankerModbusService.GetOverview()).Returns(new AnkerBatteryOverview
         {
-            CurrentBatteryPower = -800M
+            CurrentBatteryPower = -800M,
+            CurrentAcPower = -750M
         });
 
         var response = await handler.Handle(new GetSolarOverviewQuery(), CancellationToken.None);
 
-        response.CurrentAnkerBatteryPower.ShouldBe(-0.8M);
-        response.CurrentConsumptionPower.ShouldBe(3.8M);
+        response.CurrentAnkerBatteryPower.ShouldBe(-0.75M);
+        response.CurrentConsumptionPower.ShouldBe(3.75M);
     }
 
     [Fact]

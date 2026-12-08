@@ -20,12 +20,19 @@ internal static class AnkerModbusServiceExtensions
     }
 
     /// <summary>
-    /// The Anker battery is AC-coupled behind the SolarEdge grid meter, so the SolarEdge consumption
-    /// includes Anker charging power and excludes Anker discharging power.
+    /// House consumption is whatever remains of solar production and grid import after the SolarEdge battery,
+    /// the grid export and the AC-coupled Anker battery have taken their share. The SolarEdge consumption value
+    /// cannot be used: it is clamped at zero, which hides power the Anker battery sends to the grid or to the
+    /// SolarEdge battery.
     /// </summary>
-    public static decimal CorrectConsumption(this AnkerBatteryOverview? ankerOverview, decimal solarEdgeConsumptionPower)
+    public static decimal CalculateHouseConsumption(this SolarOverview solarOverview, AnkerBatteryOverview? ankerOverview)
     {
-        return Math.Max(0M, solarEdgeConsumptionPower - (ankerOverview?.CurrentBatteryPower ?? 0M));
+        var housePower = solarOverview.CurrentSolarPower
+            - solarOverview.CurrentBatteryPower
+            - solarOverview.CurrentGridPower
+            - (ankerOverview?.CurrentAcPower ?? 0M);
+
+        return Math.Max(0M, housePower);
     }
 
     public static void MapAnkerBattery(this GetSolarOverviewResponse response, AnkerBatteryOverview? ankerOverview)
@@ -36,7 +43,7 @@ internal static class AnkerModbusServiceExtensions
         }
 
         response.HasAnkerBattery = true;
-        response.CurrentAnkerBatteryPower = ankerOverview.CurrentBatteryPower / 1000M;
+        response.CurrentAnkerBatteryPower = ankerOverview.CurrentAcPower / 1000M;
         response.AnkerBatteryLevel = (int)Math.Round(ankerOverview.BatteryLevel);
         response.AnkerBatteryHealth = (int)Math.Round(ankerOverview.BatteryHealth);
     }

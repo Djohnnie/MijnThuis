@@ -50,6 +50,7 @@ internal class AnkerModbusService : BaseService, IAnkerModbusService
         {
             BatteryStatus = data.BatteryStatus,
             CurrentBatteryPower = data.CurrentBatteryPower,
+            CurrentAcPower = -data.CurrentActivePower,
             CurrentGridPower = data.CurrentGridPower,
             CurrentLoadPower = data.CurrentLoadPower,
             BatteryLevel = data.BatteryLevel,
@@ -78,10 +79,15 @@ internal class AnkerModbusService : BaseService, IAnkerModbusService
     }
 }
 
+/// <summary>
+/// CurrentBatteryPower is the DC power at the battery cells, CurrentAcPower is the power on the AC port
+/// (including conversion losses and standby consumption). Both are positive when charging.
+/// </summary>
 public class AnkerBatteryOverview
 {
     public AnkerBatteryStatus BatteryStatus { get; set; }
     public decimal CurrentBatteryPower { get; set; }
+    public decimal CurrentAcPower { get; set; }
     public decimal CurrentGridPower { get; set; }
     public decimal CurrentLoadPower { get; set; }
     public decimal BatteryLevel { get; set; }

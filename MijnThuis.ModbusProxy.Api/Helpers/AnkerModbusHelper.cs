@@ -155,7 +155,7 @@ public class AnkerModbusHelper : IAnkerModbusHelper
 
     private static PlantInformation EnsureValid(PlantInformation information)
     {
-        if (information.StateOfChargePct is null || information.BatteryPowerW is null)
+        if (information.StateOfChargePct is null || information.BatteryPowerW is null || information.ActivePowerW is null)
         {
             throw new InvalidOperationException("Anker SOLIX plant information could not be read.");
         }

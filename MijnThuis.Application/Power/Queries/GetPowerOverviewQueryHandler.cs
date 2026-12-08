@@ -85,7 +85,7 @@ public class GetPowerOverviewQueryHandler : IRequestHandler<GetPowerOverviewQuer
 
         var result = powerResult.Adapt<GetPowerOverviewResponse>();
         result.Description = negativePriceRange.Description;
-        result.CurrentConsumption = ankerResult.CorrectConsumption(consumptionResult.CurrentConsumptionPower) / 1000M;
+        result.CurrentConsumption = consumptionResult.CalculateHouseConsumption(ankerResult) / 1000M;
         result.ImportToday = energyToday.Sum(x => x.ImportToday);
         result.ExportToday = energyToday.Sum(x => x.ExportToday);
         result.ImportThisMonth = energyThisMonth.Sum(x => x.ImportToday);
