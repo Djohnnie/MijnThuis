@@ -44,40 +44,41 @@ internal class HomeBatteryNotificationWorker : BackgroundService
 
                 // Initialize dependencies and variables.
                 using var serviceScope = _serviceProvider.CreateScope();
-                var modbusService = serviceScope.ServiceProvider.GetService<IModbusService>();
+                var modbusService = serviceScope.ServiceProvider.GetRequiredService<IModbusService>();
+                var ankerModbusService = serviceScope.ServiceProvider.GetRequiredService<IAnkerModbusService>();
 
-                // Get information about solar energy and battery level
-                var solarOverview = await modbusService.GetOverview();
-                var currentBatteryLevel = solarOverview.BatteryLevel;
+                // Get the combined battery level of the SolarEdge and Anker batteries.
+                var batteryLevels = await GetBatteryLevels(modbusService, ankerModbusService);
+                var currentBatteryLevel = batteryLevels.Combined;
 
                 if (currentBatteryLevel == 100 && previousBatteryLevel < 100)
                 {
-                    await SendEmail("De thuisbatterij is volledig opgeladen (100%)!", emailDetails);
+                    await SendEmail("De thuisbatterijen zijn volledig opgeladen (100%)!", batteryLevels, emailDetails);
                 }
 
                 if (currentBatteryLevel <= 50 && previousBatteryLevel > 50)
                 {
-                    await SendEmail("De thuisbatterij is nog half vol (50%)!", emailDetails);
+                    await SendEmail("De thuisbatterijen zijn nog half vol (50%)!", batteryLevels, emailDetails);
                 }
 
                 if (currentBatteryLevel <= 20 && previousBatteryLevel > 20)
                 {
-                    await SendEmail("De thuisbatterij is bijna leeg (< 20%)!", emailDetails);
+                    await SendEmail("De thuisbatterijen zijn bijna leeg (< 20%)!", batteryLevels, emailDetails);
                 }
 
                 if (currentBatteryLevel <= 5 && previousBatteryLevel > 5)
                 {
-                    await SendEmail("De thuisbatterij is bijna helemaal leeg (< 5%)!", emailDetails);
+                    await SendEmail("De thuisbatterijen zijn bijna helemaal leeg (< 5%)!", batteryLevels, emailDetails);
                 }
 
                 if (currentBatteryLevel == 0 && previousBatteryLevel > 0)
                 {
-                    await SendEmail("De thuisbatterij is helemaal leeg (0%)!", emailDetails);
+                    await SendEmail("De thuisbatterijen zijn helemaal leeg (0%)!", batteryLevels, emailDetails);
                 }
 
                 if (currentBatteryLevel >= 90 && previousBatteryLevel < 90)
                 {
-                    await SendEmail("De thuisbatterij is bijna volledig opgeladen (> 90%)!", emailDetails);
+                    await SendEmail("De thuisbatterijen zijn bijna volledig opgeladen (> 90%)!", batteryLevels, emailDetails);
                 }
 
                 // Remember the battery level for the next iteration.
@@ -104,9 +105,47 @@ internal class HomeBatteryNotificationWorker : BackgroundService
         }
     }
 
-    private async Task SendEmail(string message, EmailDetails details)
+    private async Task<BatteryLevels> GetBatteryLevels(IModbusService modbusService, IAnkerModbusService ankerModbusService)
     {
-        var subject = "MijnThuis - Thuisbatterij notificatie";
+        var ankerCapacity = _configuration.GetValue("ANKER_BATTERY_CAPACITY", 0);
+
+        var solarEdge = await modbusService.GetBatteryLevel();
+        var maximumEnergy = solarEdge.MaxEnergy;
+        var energy = solarEdge.Level / 100M * solarEdge.MaxEnergy;
+        decimal? ankerLevel = null;
+
+        if (ankerCapacity > 0)
+        {
+            // If the Anker battery is unavailable, this throws so the iteration is skipped
+            // instead of falsely reporting a level drop or rise based on SolarEdge alone.
+            var anker = await ankerModbusService.GetBatteryLevel();
+            ankerLevel = anker.Level;
+            maximumEnergy += ankerCapacity;
+            energy += anker.Level / 100M * ankerCapacity;
+        }
+
+        return new BatteryLevels
+        {
+            Combined = maximumEnergy > 0 ? Math.Round(energy / maximumEnergy * 100M) : 0M,
+            SolarEdge = Math.Round(solarEdge.Level),
+            Anker = ankerLevel.HasValue ? Math.Round(ankerLevel.Value) : null
+        };
+    }
+
+    private async Task SendEmail(string message, BatteryLevels batteryLevels, EmailDetails details)
+    {
+        var subject = "MijnThuis - Thuisbatterijen notificatie";
+
+        var text = new StringBuilder(message)
+            .AppendLine()
+            .AppendLine()
+            .AppendLine("Ter info:")
+            .AppendLine($"- SolarEdge: {batteryLevels.SolarEdge:0}%");
+
+        if (batteryLevels.Anker.HasValue)
+        {
+            text.AppendLine($"- Anker: {batteryLevels.Anker.Value:0}%");
+        }
 
         var client = new HttpClient();
         client.BaseAddress = new Uri(details.BaseAddress);
@@ -117,10 +156,17 @@ internal class HomeBatteryNotificationWorker : BackgroundService
             { new StringContent(details.Sender), "from" },
             { new StringContent(details.Receivers), "to" },
             { new StringContent(subject), "subject" },
-            { new StringContent(message), "text" },
+            { new StringContent(text.ToString()), "text" },
         };
 
         await client.PostAsync($"/v3/{details.Domain}/messages", content);
+    }
+
+    private class BatteryLevels
+    {
+        public decimal Combined { get; init; }
+        public decimal SolarEdge { get; init; }
+        public decimal? Anker { get; init; }
     }
 
     private class EmailDetails
