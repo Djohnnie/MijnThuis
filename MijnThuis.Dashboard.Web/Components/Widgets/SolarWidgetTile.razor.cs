@@ -24,6 +24,12 @@ public partial class SolarWidgetTile
     public bool HasAnkerBattery { get; set; }
     public decimal CurrentAnkerBatteryPower { get; set; }
     public int AnkerBatteryLevel { get; set; }
+    public bool IsManuallyCharging => _manualChargeUntil > DateTime.Now;
+    public string ManualChargeRemaining => FormatRemaining(_manualChargeUntil - DateTime.Now);
+    public string ManualChargeTitle => $"Thuisbatterij manueel laden tot {_manualChargeUntil:HH:mm}";
+
+    private DateTime _manualChargeUntil = DateTime.MinValue;
+    private DateTime _lastManualChargeRefresh = DateTime.MinValue;
 
     public Color AnkerBatteryColor => Math.Round(CurrentAnkerBatteryPower, 2) switch
     {
@@ -73,6 +79,14 @@ public partial class SolarWidgetTile
             HasAnkerBattery = solarResponse.HasAnkerBattery;
             CurrentAnkerBatteryPower = solarResponse.CurrentAnkerBatteryPower;
             AnkerBatteryLevel = solarResponse.AnkerBatteryLevel;
+
+            if (DateTime.Now - _lastManualChargeRefresh > TimeSpan.FromSeconds(10))
+            {
+                var manualChargeResponse = await Mediator.Send(new GetManualBatteryChargeQuery());
+                _manualChargeUntil = manualChargeResponse.IsCharging ? manualChargeResponse.ChargeUntil : DateTime.MinValue;
+                _lastManualChargeRefresh = DateTime.Now;
+            }
+
             IsReady = true;
 
             await InvokeAsync(StateHasChanged);
@@ -81,6 +95,20 @@ public partial class SolarWidgetTile
         {
             Logger.LogError(ex, "Failed to refresh solar data");
         }
+    }
+
+    private static string FormatRemaining(TimeSpan remaining)
+    {
+        if (remaining <= TimeSpan.Zero)
+        {
+            return "0m";
+        }
+
+        var totalMinutes = (int)Math.Ceiling(remaining.TotalMinutes);
+        var hours = totalMinutes / 60;
+        var minutes = totalMinutes % 60;
+
+        return hours > 0 ? $"{hours}u {minutes:D2}m" : $"{minutes}m";
     }
 
     public void Dispose()
