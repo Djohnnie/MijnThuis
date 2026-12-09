@@ -8,6 +8,7 @@ public static class HomeBatteryManagementRules
     public const decimal NotFullAnymoreLevel = 95M;
     public const decimal EmptyLevel = 2M;
     public const decimal NotEmptyAnymoreLevel = 10M;
+    public const decimal AnkerNotEmptyAnymoreMargin = 8M;
     public const decimal MinimumPower = 100M;
     public const decimal SurplusThreshold = 100M;
     public const decimal PeakHysteresis = 500M;
@@ -30,12 +31,15 @@ public static class HomeBatteryManagementRules
     public static HomeBatteryManagementDecision Decide(HomeBatteryManagementInput input, HomeBatteryManagementState state, HomeBatteryManagementSettings settings)
     {
         UpdateLevelLatches(input, state);
-        UpdatePeakLatch(input, state, settings);
+        state.Peak.Update(input.Now, input.BatteryDemand, settings.EffectivePeakThreshold, settings.EffectivePeakThreshold - PeakHysteresis);
+
+        var ankerMaximumDischargePower = input.AnkerMaximumDischargePower(settings);
+        state.AnkerOverloaded.Update(input.Now, input.BatteryDemand, ankerMaximumDischargePower, ankerMaximumDischargePower - PeakHysteresis);
 
         var decision = DecideGridCharging(input, state, settings)
             ?? DecidePeak(input, state, settings)
             ?? DecideSurplus(input, state, settings)
-            ?? DecideImport(input, state);
+            ?? DecideImport(input, state, settings);
 
         decision.LimitExport = DecideExportLimitation(input, state);
         state.LastMode = decision.Mode;
@@ -53,36 +57,18 @@ public static class HomeBatteryManagementRules
 
         if (input.SolarEdgeLevel <= EmptyLevel) state.SolarEdgeEmpty = true;
         else if (input.SolarEdgeLevel >= NotEmptyAnymoreLevel) state.SolarEdgeEmpty = false;
-    }
 
-    private static void UpdatePeakLatch(HomeBatteryManagementInput input, HomeBatteryManagementState state, HomeBatteryManagementSettings settings)
-    {
-        if (!state.PeakActive)
+        // The Anker battery stops at its own reserve level, which is only visible as "can't discharge any more".
+        if (input.AnkerAvailable)
         {
-            state.PeakBelowSince = null;
-
-            if (input.BatteryDemand > settings.EffectivePeakThreshold)
+            if (input.AnkerDischargeablePower == 0 || input.AnkerLevel <= EmptyLevel)
             {
-                state.PeakAboveSince ??= input.Now;
-                state.PeakActive = input.Now - state.PeakAboveSince.Value >= PeakConfirmationDuration;
+                state.AnkerEmpty = true;
+                state.AnkerEmptyAtLevel = input.AnkerLevel;
             }
-            else
+            else if (input.AnkerLevel >= state.AnkerEmptyAtLevel + AnkerNotEmptyAnymoreMargin)
             {
-                state.PeakAboveSince = null;
-            }
-        }
-        else
-        {
-            state.PeakAboveSince = null;
-
-            if (input.BatteryDemand < settings.EffectivePeakThreshold - PeakHysteresis)
-            {
-                state.PeakBelowSince ??= input.Now;
-                state.PeakActive = input.Now - state.PeakBelowSince.Value < PeakConfirmationDuration;
-            }
-            else
-            {
-                state.PeakBelowSince = null;
+                state.AnkerEmpty = false;
             }
         }
     }
@@ -238,7 +224,7 @@ public static class HomeBatteryManagementRules
 
     private static HomeBatteryManagementDecision? DecidePeak(HomeBatteryManagementInput input, HomeBatteryManagementState state, HomeBatteryManagementSettings settings)
     {
-        if (!state.PeakActive || state.SolarEdgeEmpty || !input.AnkerAvailable)
+        if (!state.Peak.Active || state.SolarEdgeEmpty || !input.AnkerAvailable)
         {
             return null;
         }
@@ -297,9 +283,9 @@ public static class HomeBatteryManagementRules
         };
     }
 
-    private static HomeBatteryManagementDecision DecideImport(HomeBatteryManagementInput input, HomeBatteryManagementState state)
+    private static HomeBatteryManagementDecision DecideImport(HomeBatteryManagementInput input, HomeBatteryManagementState state, HomeBatteryManagementSettings settings)
     {
-        if (state.SolarEdgeEmpty && input.AnkerAvailable)
+        if (DecideDischargingBattery(input, state, settings) == HomeBattery.Anker)
         {
             return new HomeBatteryManagementDecision
             {
@@ -315,6 +301,43 @@ public static class HomeBatteryManagementRules
             SolarEdge = SolarEdgeCommand.SelfConsumption,
             Anker = AnkerCommand.Hold
         };
+    }
+
+    // Both batteries take turns, so their levels stay within BalanceStep of each other and both keep enough
+    // energy to cover a peak together: the leader discharges until it is BalanceStep below the other battery.
+    private static HomeBattery DecideDischargingBattery(HomeBatteryManagementInput input, HomeBatteryManagementState state, HomeBatteryManagementSettings settings)
+    {
+        if (!input.AnkerAvailable)
+        {
+            return HomeBattery.SolarEdge;
+        }
+
+        if (state.SolarEdgeEmpty)
+        {
+            return state.AnkerEmpty ? HomeBattery.SolarEdge : HomeBattery.Anker;
+        }
+
+        if (state.AnkerEmpty || settings.BalanceStep <= 0)
+        {
+            return HomeBattery.SolarEdge;
+        }
+
+        var leader = state.DischargeLeader ?? (input.AnkerLevel > input.SolarEdgeLevel ? HomeBattery.Anker : HomeBattery.SolarEdge);
+
+        if (leader == HomeBattery.SolarEdge && input.SolarEdgeLevel <= input.AnkerLevel - settings.BalanceStep)
+        {
+            leader = HomeBattery.Anker;
+        }
+        else if (leader == HomeBattery.Anker && input.AnkerLevel <= input.SolarEdgeLevel - settings.BalanceStep)
+        {
+            leader = HomeBattery.SolarEdge;
+        }
+
+        state.DischargeLeader = leader;
+
+        // The house needs more than the Anker battery can deliver: the stronger SolarEdge battery takes over
+        // until the demand is lower again, without changing whose turn it is.
+        return leader == HomeBattery.Anker && state.AnkerOverloaded.Active ? HomeBattery.SolarEdge : leader;
     }
 
     // Returns the desired export limitation, or null to leave it as it is.
@@ -373,6 +396,9 @@ public class HomeBatteryManagementSettings
     // equals the SolarEdge maximum discharge power.
     public int? PeakThreshold { get; init; }
 
+    // Maximum difference in level (%) between both batteries while discharging; 0 = SolarEdge first, then Anker.
+    public int BalanceStep { get; init; } = 10;
+
     public int EffectivePeakThreshold => PeakThreshold ?? SolarEdgeMaximumDischargePower;
 }
 
@@ -417,9 +443,11 @@ public class HomeBatteryManagementState
     public bool SolarEdgeFull { get; set; }
     public bool SolarEdgeEmpty { get; set; }
     public bool AnkerFull { get; set; }
-    public bool PeakActive { get; set; }
-    public DateTime? PeakAboveSince { get; set; }
-    public DateTime? PeakBelowSince { get; set; }
+    public bool AnkerEmpty { get; set; }
+    public decimal AnkerEmptyAtLevel { get; set; }
+    public HomeBattery? DischargeLeader { get; set; }
+    public DemandLatch Peak { get; } = new();
+    public DemandLatch AnkerOverloaded { get; } = new();
     public bool SolarEdgeStalled { get; set; }
     public bool AnkerStalled { get; set; }
     public DateTime? SolarEdgeStalledSince { get; set; }
@@ -464,6 +492,53 @@ public class HomeBatteryManagementState
         FailingSince = null;
         LastFallbackApplied = null;
     }
+}
+
+// Becomes active once the demand stays above the threshold for 30 s, and inactive once it stays below the
+// release threshold for 30 s, so short spikes and dips don't switch modes.
+public class DemandLatch
+{
+    public bool Active { get; private set; }
+    public DateTime? AboveSince { get; private set; }
+    public DateTime? BelowSince { get; private set; }
+
+    public void Update(DateTime now, decimal demand, decimal threshold, decimal releaseThreshold)
+    {
+        if (!Active)
+        {
+            BelowSince = null;
+
+            if (demand > threshold)
+            {
+                AboveSince ??= now;
+                Active = now - AboveSince.Value >= HomeBatteryManagementRules.PeakConfirmationDuration;
+            }
+            else
+            {
+                AboveSince = null;
+            }
+        }
+        else
+        {
+            AboveSince = null;
+
+            if (demand < releaseThreshold)
+            {
+                BelowSince ??= now;
+                Active = now - BelowSince.Value < HomeBatteryManagementRules.PeakConfirmationDuration;
+            }
+            else
+            {
+                BelowSince = null;
+            }
+        }
+    }
+}
+
+public enum HomeBattery
+{
+    SolarEdge,
+    Anker
 }
 
 public enum HomeBatteryManagementMode

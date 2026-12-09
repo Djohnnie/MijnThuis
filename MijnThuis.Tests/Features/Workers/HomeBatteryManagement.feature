@@ -8,8 +8,8 @@ and the SolarEdge battery discharges up to 5000W.
 Rule: Only one battery follows the grid meter when the house imports
 
 Scenario: The SolarEdge battery powers the house while the Anker battery is held
-	Given the SolarEdge battery is at 60%
-	And the Anker battery is at 80%
+	Given the SolarEdge battery is at 80%
+	And the Anker battery is at 60%
 	And the house uses 800W
 	When the batteries are checked
 	Then the mode should be SolarEdgeSelfConsumption
@@ -34,6 +34,7 @@ Scenario: The Anker battery stays in charge until the SolarEdge battery is back 
 	When the batteries are checked
 	Then the mode should be AnkerSelfConsumption
 	Given the SolarEdge battery is at 10%
+	And the Anker battery is at 8%
 	When the batteries are checked
 	Then the mode should be SolarEdgeSelfConsumption
 
@@ -44,6 +45,81 @@ Scenario: Without a reachable Anker battery the SolarEdge battery keeps working 
 	When the batteries are checked
 	Then the mode should be SolarEdgeSelfConsumption
 	And the SolarEdge battery should be "SelfConsumption"
+
+Scenario: An Anker battery at its reserve level is held and the SolarEdge battery takes over
+	Given the SolarEdge battery is at 30%
+	And the Anker battery is at 35%
+	And the Anker battery can discharge at most 0W
+	And the house uses 800W
+	When the batteries are checked
+	Then the mode should be SolarEdgeSelfConsumption
+	And the Anker battery should be "Hold"
+
+Rule: Both batteries take turns discharging so their levels stay within 10% of each other
+
+Scenario: The fullest battery starts discharging
+	Given the SolarEdge battery is at 60%
+	And the Anker battery is at 80%
+	And the house uses 800W
+	When the batteries are checked
+	Then the mode should be AnkerSelfConsumption
+	And the SolarEdge battery should be "Hold"
+	And the Anker battery should be "SelfConsumption"
+
+Scenario: The SolarEdge battery discharges until it is 10% below the Anker battery
+	Given the SolarEdge battery is at 100%
+	And the Anker battery is at 70%
+	And the house uses 800W
+	And the batteries were checked
+	And the SolarEdge battery is at 61%
+	When the batteries are checked
+	Then the mode should be SolarEdgeSelfConsumption
+	Given the SolarEdge battery is at 60%
+	When the batteries are checked
+	Then the mode should be AnkerSelfConsumption
+
+Scenario: The Anker battery discharges until it is 10% below the SolarEdge battery
+	Given the SolarEdge battery is at 60%
+	And the Anker battery is at 70%
+	And the house uses 800W
+	And the batteries were checked
+	And the Anker battery is at 51%
+	When the batteries are checked
+	Then the mode should be AnkerSelfConsumption
+	Given the Anker battery is at 50%
+	When the batteries are checked
+	Then the mode should be SolarEdgeSelfConsumption
+
+Scenario: The SolarEdge battery takes over when the house needs more than the Anker battery can deliver
+	Given the SolarEdge battery is at 60%
+	And the Anker battery is at 70%
+	And the house uses 4000W
+	When the batteries are checked 2 times every 15 seconds
+	Then the mode should have been AnkerSelfConsumption every time
+	When the batteries are checked
+	Then the mode should be SolarEdgeSelfConsumption
+	And the SolarEdge battery should be "SelfConsumption"
+	And the Anker battery should be "Hold"
+
+Scenario: The Anker battery continues its turn once the house needs less than 3000W for 30 seconds
+	Given the SolarEdge battery is at 60%
+	And the Anker battery is at 70%
+	And the house uses 4000W
+	And the batteries were checked 3 times every 15 seconds
+	And the house uses 2900W
+	When the batteries are checked 2 times every 15 seconds
+	Then the mode should have been SolarEdgeSelfConsumption every time
+	When the batteries are checked
+	Then the mode should be AnkerSelfConsumption
+
+Scenario: During a peak in the Anker battery's turn both batteries discharge together
+	Given the SolarEdge battery is at 60%
+	And the Anker battery is at 70%
+	And the house uses 7200W
+	When the batteries are checked 3 times every 15 seconds
+	Then the mode should be Peak
+	And the SolarEdge battery should be "SelfConsumption"
+	And the Anker battery should be "Discharge 2200W"
 
 Rule: Solar surplus charges the SolarEdge battery first, then the Anker battery
 

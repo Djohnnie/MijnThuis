@@ -99,6 +99,7 @@ jobs:
               -e GRID_CHARGING_POWER='${{ secrets.WORKER_GRID_CHARGING_POWER }}' \
               -e MINIMUM_BATTERY_LEVEL='${{ secrets.WORKER_MINIMUM_BATTERY_LEVEL }}' \
               -e ANKER_BATTERY_CAPACITY='${{ secrets.WORKER_ANKER_BATTERY_CAPACITY }}' \
+              -e BATTERY_BALANCE_STEP='${{ secrets.WORKER_BATTERY_BALANCE_STEP }}' \
               --name ${{ secrets.WORKER_CONTAINER_NAME }} \
               --restart always \
               --network host \

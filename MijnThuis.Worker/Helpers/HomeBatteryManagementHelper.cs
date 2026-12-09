@@ -47,6 +47,7 @@ namespace MijnThuis.Worker.Helpers;
 //      SOLAREDGE_MAX_DISCHARGE_POWER  W    maximum SolarEdge discharge power           (default 5000)
 //      PEAK_POWER_THRESHOLD           W    battery demand that triggers PEAK mode
 //                                          (default = SOLAREDGE_MAX_DISCHARGE_POWER: what SE can't cover alone)
+//      BATTERY_BALANCE_STEP           %    max level difference while discharging (default 10; 0 = SE first, then ANK)
 //
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 //  STEP 1 — ControlBatteries  (every 15 s)
@@ -65,8 +66,11 @@ namespace MijnThuis.Worker.Helpers;
 //      SE/ANK stalled  set when the battery being grid-charged takes < 50 % of the commanded power for
 //                 3 min (BMS refuses charge below 99 %); cleared only when the grid charge request ends
 //      SE empty   set at SE  ≤  2 %   cleared at   ≥ 10 %
+//      ANK empty  set at ANK ≤  2 % or DischargeablePower = 0 (its own reserve reached)
+//                 cleared once ANK is 8 % above the level where it was set
 //      PEAK       on  after battery demand > PEAK_POWER_THRESHOLD for 30 s
 //                 off after battery demand < PEAK_POWER_THRESHOLD − 500 W for 30 s
+//      ANK overloaded  same as PEAK, with the Anker maximum discharge power as threshold
 //
 //  1c. GRID CHARGE REQUEST
 //
@@ -95,7 +99,7 @@ namespace MijnThuis.Worker.Helpers;
 //      │ 6 │ SurplusToAnker        │ surplus && SE full && !ANK full  │ HOLD                 │ CHARGE surplus       │
 //      │ 7 │ AllFull               │ surplus && SE full && ANK full   │ self-consumption     │ HOLD                 │
 //      ├───┼───────────────────────┼──────────────────────────────────┼──────────────────────┼──────────────────────┤
-//      │ 8 │ AnkerSelfConsumption  │ importing && SE empty            │ HOLD (takes PV)      │ self-consumption     │
+//      │ 8 │ AnkerSelfConsumption  │ importing && ANK's turn (1f)     │ HOLD (takes PV)      │ self-consumption     │
 //      │ 9 │ SolarEdgeSelfConsump. │ everything else                  │ self-consumption     │ HOLD                 │
 //      └───┴───────────────────────┴──────────────────────────────────┴──────────────────────┴──────────────────────┘
 //
@@ -120,7 +124,8 @@ namespace MijnThuis.Worker.Helpers;
 //        15:00 ANK 99 %                        → AllFull              (export, or export limit if price < 0)
 //        19:00 sauna on: demand 7.2 kW for 30 s→ Peak                 (SE ~5 kW + ANK fixed 2.2 kW)
 //        21:00 sauna off                       → SolarEdgeSelfConsumption
-//        02:30 SE drops to 2 %                 → AnkerSelfConsumption (SE held, ANK follows the meter)
+//        22:00 SE 90 %, ANK 100 %              → AnkerSelfConsumption (ANK's turn, see 1f)
+//        23:30 ANK drops to 80 %               → SolarEdgeSelfConsumption (SE's turn, until 70 %)
 //        03:30 scheduled cheap period          → GridChargeSolarEdge  (SE charges, ANK held)
 //
 //  1e. EXPORT LIMITATION  (when the injection price is negative)
@@ -131,7 +136,21 @@ namespace MijnThuis.Worker.Helpers;
 //      (SE full && ANK not full): the Anker battery only sees surplus as export, so a 0 W export
 //      limit would curtail the PV before the Anker battery could ever store it.
 //
-//  1f. SENDING COMMANDS  (throttled, the "HOLD" side is always written first)
+//  1f. BALANCED DISCHARGING  (who follows the meter when importing: rows 8 and 9)
+//
+//      Both batteries take turns so their levels stay within BATTERY_BALANCE_STEP of each other, and both still
+//      have energy left when a peak needs them together (SE alone 5 kW, ANK alone 3.5 kW, together 8.5 kW).
+//
+//          no turn yet           → the battery with the highest level (SE on a tie)
+//          SE's turn             → ends when SE  ≤ ANK − BATTERY_BALANCE_STEP
+//          ANK's turn            → ends when ANK ≤ SE  − BATTERY_BALANCE_STEP
+//          ANK's turn && ANK overloaded → SE takes over while the demand is high, the turn stays with ANK
+//          SE empty              → ANK (unless ANK empty as well)
+//          ANK empty / unavailable / BATTERY_BALANCE_STEP = 0 → SE
+//
+//      Example (step 10 %): SE 100 / ANK 70 → SE to 60 → ANK to 50 → SE to 40 → ANK to 30 → …
+//
+//  1g. SENDING COMMANDS  (throttled, the "HOLD" side is always written first)
 //
 //      SolarEdge: on change (or ≥ 100 W power change), when the inverter reports another control
 //                 mode than expected, or every 2 min (HOLD/CHARGE) / 15 min (self-consumption).
@@ -232,7 +251,8 @@ public class HomeBatteryManagementHelper : IHomeBatteryManagementHelper
         GridChargingPower = _configuration.GetValue<int>("GRID_CHARGING_POWER"),
         AnkerMaximumPower = _configuration.GetValue("ANKER_MAX_POWER", 3500),
         SolarEdgeMaximumDischargePower = _configuration.GetValue("SOLAREDGE_MAX_DISCHARGE_POWER", 5000),
-        PeakThreshold = _configuration.GetValue<int?>("PEAK_POWER_THRESHOLD")
+        PeakThreshold = _configuration.GetValue<int?>("PEAK_POWER_THRESHOLD"),
+        BalanceStep = _configuration.GetValue("BATTERY_BALANCE_STEP", 10)
     };
 
     public async Task ControlBatteries(HomeBatteryManagementState state, CancellationToken cancellationToken)
