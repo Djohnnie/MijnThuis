@@ -96,7 +96,9 @@ public static class HomeBatteryManagementRules
         var timeRemaining = request.Until - input.Now;
         var duration = timeRemaining > MaximumChargingDuration ? MaximumChargingDuration : timeRemaining;
 
-        if (!state.SolarEdgeFull && !state.SolarEdgeStalled)
+        var chargingBattery = DecideChargingBattery(input, state, settings);
+
+        if (chargingBattery == HomeBattery.SolarEdge)
         {
             chargePower = RoundDown(Math.Min(chargePower, SolarEdgeMaximumChargePower), SolarEdgePowerStep);
             if (chargePower < MinimumPower)
@@ -114,7 +116,7 @@ public static class HomeBatteryManagementRules
             };
         }
 
-        if (input.AnkerAvailable && !state.AnkerFull && !state.AnkerStalled)
+        if (chargingBattery == HomeBattery.Anker)
         {
             chargePower = RoundDown(Math.Min(chargePower, input.AnkerMaximumChargePower(settings)), AnkerPowerStep);
             if (chargePower < MinimumPower)
@@ -141,6 +143,35 @@ public static class HomeBatteryManagementRules
             Anker = AnkerCommand.Hold,
             StopManualCharging = request.IsManual
         };
+    }
+
+    // Mirror of balanced discharging: only one battery is grid-charged at a time, and they take turns so their levels
+    // stay within BalanceStep of each other. The leader charges until it is BalanceStep above the other battery.
+    private static HomeBattery? DecideChargingBattery(HomeBatteryManagementInput input, HomeBatteryManagementState state, HomeBatteryManagementSettings settings)
+    {
+        var solarEdgeCanCharge = !state.SolarEdgeFull && !state.SolarEdgeStalled;
+        var ankerCanCharge = input.AnkerAvailable && !state.AnkerFull && !state.AnkerStalled
+            && input.AnkerMaximumChargePower(settings) >= MinimumPower;
+
+        if (!solarEdgeCanCharge || !ankerCanCharge || settings.BalanceStep <= 0)
+        {
+            return solarEdgeCanCharge ? HomeBattery.SolarEdge : ankerCanCharge ? HomeBattery.Anker : null;
+        }
+
+        var leader = state.ChargeLeader ?? (input.AnkerLevel < input.SolarEdgeLevel ? HomeBattery.Anker : HomeBattery.SolarEdge);
+
+        if (leader == HomeBattery.SolarEdge && input.SolarEdgeLevel >= input.AnkerLevel + settings.BalanceStep)
+        {
+            leader = HomeBattery.Anker;
+        }
+        else if (leader == HomeBattery.Anker && input.AnkerLevel >= input.SolarEdgeLevel + settings.BalanceStep)
+        {
+            leader = HomeBattery.SolarEdge;
+        }
+
+        state.ChargeLeader = leader;
+
+        return leader;
     }
 
     // Scheduled grid charging pauses while the house uses a lot (capacity tariff) or the sun already delivers
@@ -218,6 +249,7 @@ public static class HomeBatteryManagementRules
         state.SolarEdgeStalled = false;
         state.AnkerStalled = false;
         state.ScheduledChargingPausedSince = null;
+        state.ChargeLeader = null;
     }
 
     private static decimal RoundDown(decimal power, decimal step) => Math.Floor(power / step) * step;
@@ -396,7 +428,8 @@ public class HomeBatteryManagementSettings
     // equals the SolarEdge maximum discharge power.
     public int? PeakThreshold { get; init; }
 
-    // Maximum difference in level (%) between both batteries while discharging; 0 = SolarEdge first, then Anker.
+    // Maximum difference in level (%) between both batteries while discharging and grid charging;
+    // 0 = SolarEdge first, then Anker.
     public int BalanceStep { get; init; } = 10;
 
     public int EffectivePeakThreshold => PeakThreshold ?? SolarEdgeMaximumDischargePower;
@@ -446,6 +479,7 @@ public class HomeBatteryManagementState
     public bool AnkerEmpty { get; set; }
     public decimal AnkerEmptyAtLevel { get; set; }
     public HomeBattery? DischargeLeader { get; set; }
+    public HomeBattery? ChargeLeader { get; set; }
     public DemandLatch Peak { get; } = new();
     public DemandLatch AnkerOverloaded { get; } = new();
     public bool SolarEdgeStalled { get; set; }

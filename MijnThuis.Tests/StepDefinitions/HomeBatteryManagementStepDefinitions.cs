@@ -6,13 +6,7 @@ namespace MijnThuis.Tests.StepDefinitions;
 [Binding]
 public class HomeBatteryManagementStepDefinitions
 {
-    private readonly HomeBatteryManagementSettings _settings = new()
-    {
-        GridChargingPower = 2000,
-        AnkerMaximumPower = 3500,
-        SolarEdgeMaximumDischargePower = 5000,
-        PeakThreshold = 5000
-    };
+    private HomeBatteryManagementSettings _settings = CreateSettings(balanceStep: 10);
 
     private readonly HomeBatteryManagementState _state = new();
     private HomeBatteryManagementDecision? _decision;
@@ -31,6 +25,9 @@ public class HomeBatteryManagementStepDefinitions
     private decimal _injectionPrice = 5;
     private bool _hasExportLimitation;
     private GridChargeRequest? _gridChargeRequest;
+
+    [Given("the battery balance step is {int}%")]
+    public void GivenTheBatteryBalanceStepIs(int balanceStep) => _settings = CreateSettings(balanceStep);
 
     [Given("the SolarEdge battery is at {int}%")]
     public void GivenTheSolarEdgeBatteryIsAt(int level) => _solarEdgeLevel = level;
@@ -111,6 +108,15 @@ public class HomeBatteryManagementStepDefinitions
     [Then("export should be reset")]
     public void ThenExportShouldBeReset()
         => _decision!.LimitExport.ShouldBe(false);
+
+    private static HomeBatteryManagementSettings CreateSettings(int balanceStep) => new()
+    {
+        GridChargingPower = 2000,
+        AnkerMaximumPower = 3500,
+        SolarEdgeMaximumDischargePower = 5000,
+        PeakThreshold = 5000,
+        BalanceStep = balanceStep
+    };
 
     private void Check(int times, int seconds)
     {

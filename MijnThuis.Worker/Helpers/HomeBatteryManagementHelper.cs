@@ -47,7 +47,8 @@ namespace MijnThuis.Worker.Helpers;
 //      SOLAREDGE_MAX_DISCHARGE_POWER  W    maximum SolarEdge discharge power           (default 5000)
 //      PEAK_POWER_THRESHOLD           W    battery demand that triggers PEAK mode
 //                                          (default = SOLAREDGE_MAX_DISCHARGE_POWER: what SE can't cover alone)
-//      BATTERY_BALANCE_STEP           %    max level difference while discharging (default 10; 0 = SE first, then ANK)
+//      BATTERY_BALANCE_STEP           %    max level difference while discharging and grid charging
+//                                          (default 10; 0 = SE first, then ANK)
 //
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 //  STEP 1 — ControlBatteries  (every 15 s)
@@ -87,9 +88,8 @@ namespace MijnThuis.Worker.Helpers;
 //      ┌───┬───────────────────────┬──────────────────────────────────┬──────────────────────┬──────────────────────┐
 //      │ # │ mode                  │ when                             │ SolarEdge            │ Anker                │
 //      ├───┼───────────────────────┼──────────────────────────────────┼──────────────────────┼──────────────────────┤
-//      │ 1 │ GridChargeSolarEdge   │ request && SE not full/stalled   │ CHARGE P             │ HOLD                 │
-//      │ 2 │ GridChargeAnker       │ request && SE full/stalled       │ HOLD                 │ CHARGE P             │
-//      │   │                       │   && ANK not full/stalled        │                      │                      │
+//      │ 1 │ GridChargeSolarEdge   │ request && SE's turn (1h)        │ CHARGE P             │ HOLD                 │
+//      │ 2 │ GridChargeAnker       │ request && ANK's turn (1h)       │ HOLD                 │ CHARGE P             │
 //      │ 3 │ AllFull (+ manual off)│ request && both full/stalled     │ self-consumption     │ HOLD                 │
 //      ├───┼───────────────────────┼──────────────────────────────────┼──────────────────────┼──────────────────────┤
 //      │ 4 │ Peak                  │ PEAK && !SE empty                │ self-consumption     │ DISCHARGE            │
@@ -126,7 +126,8 @@ namespace MijnThuis.Worker.Helpers;
 //        21:00 sauna off                       → SolarEdgeSelfConsumption
 //        22:00 SE 90 %, ANK 100 %              → AnkerSelfConsumption (ANK's turn, see 1f)
 //        23:30 ANK drops to 80 %               → SolarEdgeSelfConsumption (SE's turn, until 70 %)
-//        03:30 scheduled cheap period          → GridChargeSolarEdge  (SE charges, ANK held)
+//        03:30 scheduled cheap period, SE 40 %, ANK 50 % → GridChargeSolarEdge (SE's turn, see 1h)
+//        03:50 SE reaches 60 %                 → GridChargeAnker      (ANK's turn, until 70 %)
 //
 //  1e. EXPORT LIMITATION  (when the injection price is negative)
 //
@@ -149,6 +150,21 @@ namespace MijnThuis.Worker.Helpers;
 //          ANK empty / unavailable / BATTERY_BALANCE_STEP = 0 → SE
 //
 //      Example (step 10 %): SE 100 / ANK 70 → SE to 60 → ANK to 50 → SE to 40 → ANK to 30 → …
+//
+//  1h. BALANCED GRID CHARGING  (which battery is grid-charged: rows 1 and 2)
+//
+//      The mirror of 1f: only one battery is grid-charged at a time, and they take turns so their levels stay
+//      within BATTERY_BALANCE_STEP of each other.
+//
+//          no turn yet           → the battery with the lowest level (SE on a tie)
+//          SE's turn             → ends when SE  ≥ ANK + BATTERY_BALANCE_STEP
+//          ANK's turn            → ends when ANK ≥ SE  + BATTERY_BALANCE_STEP
+//          SE full / stalled     → ANK (unless ANK can't charge either: row 3)
+//          ANK full / stalled / unavailable / RechargeablePower < 100 W → SE
+//          BATTERY_BALANCE_STEP = 0 → SE first, then ANK
+//          the turn is forgotten when the grid charge request ends (a pause keeps it)
+//
+//      Example (step 10 %): SE 30 / ANK 50 → SE to 60 → ANK to 70 → SE to 80 → ANK to 90 → SE to 99 → ANK to 99
 //
 //  1g. SENDING COMMANDS  (throttled, the "HOLD" side is always written first)
 //

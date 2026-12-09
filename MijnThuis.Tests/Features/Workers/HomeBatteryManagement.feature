@@ -227,7 +227,7 @@ Scenario: During a peak with an empty SolarEdge battery only the Anker battery h
 	When the batteries are checked 3 times every 15 seconds
 	Then the mode should be AnkerSelfConsumption
 
-Rule: Grid charging fills the SolarEdge battery first, then the Anker battery
+Rule: Grid charging charges one battery at a time and both take turns so their levels stay within 10% of each other
 
 Scenario: A scheduled cheap period charges the SolarEdge battery and holds the Anker battery
 	Given the SolarEdge battery is at 40%
@@ -248,6 +248,61 @@ Scenario: A full SolarEdge battery is held while the Anker battery charges from 
 	Then the mode should be GridChargeAnker
 	And the SolarEdge battery should be "Hold"
 	And the Anker battery should be "Charge 1700W"
+
+Scenario: The emptiest battery is grid-charged first
+	Given the SolarEdge battery is at 60%
+	And the Anker battery is at 40%
+	And the house uses 300W
+	And a scheduled cheap period ends in 30 minutes
+	When the batteries are checked
+	Then the mode should be GridChargeAnker
+	And the SolarEdge battery should be "Hold"
+	And the Anker battery should be "Charge 1700W"
+
+Scenario: The SolarEdge battery is grid-charged until it is 10% above the Anker battery
+	Given the SolarEdge battery is at 40%
+	And the Anker battery is at 45%
+	And the house uses 300W
+	And a scheduled cheap period ends in 60 minutes
+	And the batteries were checked
+	And the SolarEdge battery is at 54%
+	When the batteries are checked
+	Then the mode should be GridChargeSolarEdge
+	Given the SolarEdge battery is at 55%
+	When the batteries are checked
+	Then the mode should be GridChargeAnker
+
+Scenario: The Anker battery is grid-charged until it is 10% above the SolarEdge battery
+	Given the SolarEdge battery is at 50%
+	And the Anker battery is at 40%
+	And the house uses 300W
+	And a scheduled cheap period ends in 60 minutes
+	And the batteries were checked
+	And the Anker battery is at 59%
+	When the batteries are checked
+	Then the mode should be GridChargeAnker
+	Given the Anker battery is at 60%
+	When the batteries are checked
+	Then the mode should be GridChargeSolarEdge
+
+Scenario: The SolarEdge battery is grid-charged when the Anker battery cannot take any charge
+	Given the SolarEdge battery is at 60%
+	And the Anker battery is at 40%
+	And the Anker battery can charge at most 0W
+	And the house uses 300W
+	And a scheduled cheap period ends in 30 minutes
+	When the batteries are checked
+	Then the mode should be GridChargeSolarEdge
+	And the Anker battery should be "Hold"
+
+Scenario: Without balancing the SolarEdge battery is grid-charged first
+	Given the battery balance step is 0%
+	And the SolarEdge battery is at 60%
+	And the Anker battery is at 40%
+	And the house uses 300W
+	And a scheduled cheap period ends in 30 minutes
+	When the batteries are checked
+	Then the mode should be GridChargeSolarEdge
 
 Scenario: A scheduled cheap period does not charge while the house uses 1000W or more
 	Given the SolarEdge battery is at 40%
@@ -311,7 +366,7 @@ Scenario: Manual charging stops when both batteries are full
 
 Scenario: A SolarEdge battery that stops accepting charge hands over to the Anker battery
 	Given the SolarEdge battery is at 97%
-	And the Anker battery is at 40%
+	And the Anker battery is at 97%
 	And the house uses 300W
 	And a scheduled cheap period ends in 30 minutes
 	When the batteries are checked 13 times every 15 seconds
@@ -320,7 +375,7 @@ Scenario: A SolarEdge battery that stops accepting charge hands over to the Anke
 	Then the mode should be GridChargeAnker
 
 Scenario: A stalled SolarEdge battery stays handed over to the Anker battery, even far below 95%
-	Given the SolarEdge battery is at 60%
+	Given the SolarEdge battery is at 40%
 	And the Anker battery is at 40%
 	And the Anker battery charges at 1500W
 	And the house uses 300W
@@ -331,7 +386,7 @@ Scenario: A stalled SolarEdge battery stays handed over to the Anker battery, ev
 	Then the mode should have been GridChargeAnker every time
 
 Scenario: The stalled latch is released when the grid charge request ends
-	Given the SolarEdge battery is at 60%
+	Given the SolarEdge battery is at 40%
 	And the Anker battery is at 40%
 	And the Anker battery charges at 1500W
 	And the house uses 300W
@@ -345,7 +400,7 @@ Scenario: The stalled latch is released when the grid charge request ends
 	Then the mode should be GridChargeSolarEdge
 
 Scenario: A SolarEdge battery taking more than half of the commanded power is not stalled
-	Given the SolarEdge battery is at 60%
+	Given the SolarEdge battery is at 40%
 	And the Anker battery is at 40%
 	And the SolarEdge battery charges at 1000W
 	And the house uses 300W
