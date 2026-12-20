@@ -149,6 +149,7 @@ public record ModbusDataSet
     public decimal BatteryLevel { get; init; }
     public decimal BatteryHealth { get; init; }
     public int BatteryMaxEnergy { get; init; }
+    public decimal? BatteryMaxDischargePower { get; init; }
     public StorageControlMode StorageControlMode { get; init; }
     public RemoteControlMode RemoteControlMode { get; init; }
     public RemoteControlMode RemoteControlDefaultMode { get; init; }

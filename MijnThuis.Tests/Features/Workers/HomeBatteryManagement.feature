@@ -174,7 +174,25 @@ Scenario: Surplus is exported when both batteries are full
 	And the SolarEdge battery should be "SelfConsumption"
 	And the Anker battery should be "Hold"
 
-Rule: Both batteries discharge together when the house needs more than 5kW
+Rule: Both batteries discharge together when the house needs more than the SolarEdge battery can deliver
+
+Scenario: The maximum power reported by the SolarEdge battery decides when both batteries discharge
+	Given the SolarEdge battery is at 60%
+	And the Anker battery is at 60%
+	And the SolarEdge battery can discharge at most 4500W
+	And the house uses 4900W
+	When the batteries are checked 3 times every 15 seconds
+	Then the mode should be Peak
+	And the SolarEdge battery should be "SelfConsumption"
+	And the Anker battery should be "Discharge 400W"
+
+Scenario: A load the SolarEdge battery can deliver on its own does not use the Anker battery
+	Given the SolarEdge battery is at 60%
+	And the Anker battery is at 60%
+	And the house uses 4900W
+	When the batteries are checked 4 times every 15 seconds
+	Then the mode should have been SolarEdgeSelfConsumption every time
+	And the Anker battery should be "Hold"
 
 Scenario: The sauna makes both batteries discharge after 30 seconds
 	Given the SolarEdge battery is at 60%

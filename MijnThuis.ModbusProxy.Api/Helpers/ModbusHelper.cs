@@ -89,6 +89,7 @@ public class ModbusHelper : IModbusHelper
                     var soe = await _modbusClient.ReadHoldingRegistersAsync<Float32>(SunspecConsts.Battery_1_State_of_Energy);
                     var soh = await _modbusClient.ReadHoldingRegistersAsync<Float32>(SunspecConsts.Battery_1_State_of_Health);
                     var max = await _modbusClient.ReadHoldingRegistersAsync<Float32>(SunspecConsts.Battery_1_Max_Energy);
+                    var maxDischargePower = await _modbusClient.ReadHoldingRegistersAsync<Float32>(SunspecConsts.Battery_1_Max_Discharge_Continues_Power);
                     var storageControlMode = await _modbusClient.ReadHoldingRegistersAsync<UInt16>(SunspecConsts.Storage_Control_Mode);
                     var remoteControlMode = await _modbusClient.ReadHoldingRegistersAsync<UInt16>(SunspecConsts.Remote_Control_Command_Mode);
                     var remoteControlDefaultMode = await _modbusClient.ReadHoldingRegistersAsync<UInt16>(SunspecConsts.Storage_Charge_Discharge_Default_Mode);
@@ -116,6 +117,7 @@ public class ModbusHelper : IModbusHelper
                         BatteryLevel = (decimal)(soe?.Value ?? 0f),
                         BatteryHealth = (decimal)(soh?.Value ?? 0f),
                         BatteryMaxEnergy = Convert.ToInt32(max?.Value ?? 0f),
+                        BatteryMaxDischargePower = ToPowerLimit(maxDischargePower?.Value),
                         StorageControlMode = (StorageControlMode)(storageControlMode?.Value ?? 0),
                         RemoteControlMode = (RemoteControlMode)(remoteControlMode?.Value ?? 0),
                         RemoteControlDefaultMode = (RemoteControlMode)(remoteControlDefaultMode?.Value ?? 0),
@@ -443,6 +445,12 @@ public class ModbusHelper : IModbusHelper
             entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(absoluteExpirationInSeconds);
             return await valueFactory();
         });
+    }
+
+    // Registers that are not implemented return NaN or an extreme value, which means the limit is unknown.
+    private static decimal? ToPowerLimit(float? power)
+    {
+        return power is > 0f and < 100_000f ? Convert.ToDecimal(power.Value) : null;
     }
 
     private static string TimestampNow => DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);

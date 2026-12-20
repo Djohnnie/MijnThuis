@@ -31,7 +31,8 @@ public static class HomeBatteryManagementRules
     public static HomeBatteryManagementDecision Decide(HomeBatteryManagementInput input, HomeBatteryManagementState state, HomeBatteryManagementSettings settings)
     {
         UpdateLevelLatches(input, state);
-        state.Peak.Update(input.Now, input.BatteryDemand, settings.EffectivePeakThreshold, settings.EffectivePeakThreshold - PeakHysteresis);
+        var solarEdgeMaximumDischargePower = input.SolarEdgeMaximumDischargePower(settings);
+        state.Peak.Update(input.Now, input.BatteryDemand, solarEdgeMaximumDischargePower, solarEdgeMaximumDischargePower - PeakHysteresis);
 
         var ankerMaximumDischargePower = input.AnkerMaximumDischargePower(settings);
         state.AnkerOverloaded.Update(input.Now, input.BatteryDemand, ankerMaximumDischargePower, ankerMaximumDischargePower - PeakHysteresis);
@@ -263,7 +264,7 @@ public static class HomeBatteryManagementRules
 
         // The SolarEdge battery follows the grid meter up to its maximum, the Anker battery
         // adds a fixed amount for what is left so both never chase the same grid power.
-        var ankerPower = input.BatteryDemand - settings.SolarEdgeMaximumDischargePower;
+        var ankerPower = input.BatteryDemand - input.SolarEdgeMaximumDischargePower(settings);
         ankerPower = Math.Min(ankerPower, input.AnkerMaximumDischargePower(settings));
 
         return new HomeBatteryManagementDecision
@@ -424,15 +425,9 @@ public class HomeBatteryManagementSettings
     public int AnkerMaximumPower { get; init; } = 3500;
     public int SolarEdgeMaximumDischargePower { get; init; } = 5000;
 
-    // Above this battery demand the SolarEdge battery cannot cover the house on its own, so by default it
-    // equals the SolarEdge maximum discharge power.
-    public int? PeakThreshold { get; init; }
-
     // Maximum difference in level (%) between both batteries while discharging and grid charging;
     // 0 = SolarEdge first, then Anker.
     public int BalanceStep { get; init; } = 10;
-
-    public int EffectivePeakThreshold => PeakThreshold ?? SolarEdgeMaximumDischargePower;
 }
 
 public class HomeBatteryManagementInput
@@ -444,6 +439,9 @@ public class HomeBatteryManagementInput
     public decimal SolarEdgeBatteryPower { get; init; }
     public decimal GridPower { get; init; }
     public decimal SolarEdgeLevel { get; init; }
+
+    // Maximum discharge power reported by the SolarEdge battery, null means unknown.
+    public decimal? SolarEdgeDischargeablePower { get; init; }
 
     public bool AnkerAvailable { get; init; }
     public decimal AnkerAcPower { get; init; }
@@ -460,6 +458,9 @@ public class HomeBatteryManagementInput
     public decimal HouseLoad => Math.Max(0M, SolarPower - SolarEdgeBatteryPower - GridPower - (AnkerAvailable ? AnkerAcPower : 0M));
     public decimal Surplus => SolarPower - HouseLoad;
     public decimal BatteryDemand => HouseLoad - SolarPower;
+
+    public decimal SolarEdgeMaximumDischargePower(HomeBatteryManagementSettings settings)
+        => Math.Min(settings.SolarEdgeMaximumDischargePower, SolarEdgeDischargeablePower ?? settings.SolarEdgeMaximumDischargePower);
 
     public decimal AnkerMaximumChargePower(HomeBatteryManagementSettings settings)
         => Math.Max(0M, Math.Min(settings.AnkerMaximumPower, AnkerRechargeablePower ?? settings.AnkerMaximumPower));

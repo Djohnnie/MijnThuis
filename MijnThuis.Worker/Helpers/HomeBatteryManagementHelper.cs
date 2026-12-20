@@ -44,9 +44,7 @@ namespace MijnThuis.Worker.Helpers;
 //      ITERATION_IN_MINUTES           min  interval of the scheduling steps
 //      ANKER_BATTERY_CAPACITY         Wh   usable Anker capacity (not available via Modbus); 0 = no Anker
 //      ANKER_MAX_POWER                W    maximum Anker charge/discharge power        (default 3500)
-//      SOLAREDGE_MAX_DISCHARGE_POWER  W    maximum SolarEdge discharge power           (default 5000)
-//      PEAK_POWER_THRESHOLD           W    battery demand that triggers PEAK mode
-//                                          (default = SOLAREDGE_MAX_DISCHARGE_POWER: what SE can't cover alone)
+//      SOLAREDGE_MAX_DISCHARGE_POWER  W    upper limit for the SolarEdge discharge power (default 5000)
 //      BATTERY_BALANCE_STEP           %    max level difference while discharging and grid charging
 //                                          (default 10; 0 = SE first, then ANK)
 //
@@ -69,9 +67,11 @@ namespace MijnThuis.Worker.Helpers;
 //      SE empty   set at SE  ≤  2 %   cleared at   ≥ 10 %
 //      ANK empty  set at ANK ≤  2 % or DischargeablePower = 0 (its own reserve reached)
 //                 cleared once ANK is 8 % above the level where it was set
-//      PEAK       on  after battery demand > PEAK_POWER_THRESHOLD for 30 s
-//                 off after battery demand < PEAK_POWER_THRESHOLD − 500 W for 30 s
-//      ANK overloaded  same as PEAK, with the Anker maximum discharge power as threshold
+//      SE max  = min(SOLAREDGE_MAX_DISCHARGE_POWER, maximum discharge power reported by the battery)
+//      ANK max = min(ANKER_MAX_POWER, DischargeablePower)
+//      ANK overloaded  on  after battery demand > ANK max for 30 s           (SE takes over from ANK)
+//                      off after battery demand < ANK max − 500 W for 30 s
+//      PEAK            same, with SE max as threshold                        (both discharge)
 //
 //  1c. GRID CHARGE REQUEST
 //
@@ -93,7 +93,7 @@ namespace MijnThuis.Worker.Helpers;
 //      │ 3 │ AllFull (+ manual off)│ request && both full/stalled     │ self-consumption     │ HOLD                 │
 //      ├───┼───────────────────────┼──────────────────────────────────┼──────────────────────┼──────────────────────┤
 //      │ 4 │ Peak                  │ PEAK && !SE empty                │ self-consumption     │ DISCHARGE            │
-//      │   │                       │                                  │ (covers ≤ 5 kW)      │ demand − 5 kW        │
+//      │   │                       │                                  │ (covers ≤ SE max)    │ demand − SE max      │
 //      ├───┼───────────────────────┼──────────────────────────────────┼──────────────────────┼──────────────────────┤
 //      │ 5 │ SurplusToSolarEdge    │ surplus && !SE full              │ self-consumption     │ HOLD                 │
 //      │ 6 │ SurplusToAnker        │ surplus && SE full && !ANK full  │ HOLD                 │ CHARGE surplus       │
@@ -109,8 +109,8 @@ namespace MijnThuis.Worker.Helpers;
 //                 doesn't change with every small load change and the import never exceeds the request.
 //                 P < 100 W (house uses it all) → no grid charging, rows 4–9 apply.
 //      DISCHARGE (peak): a FIXED Anker setpoint = min(ANKER_MAX_POWER, DischargeablePower,
-//                 battery demand − SOLAREDGE_MAX_DISCHARGE_POWER), rounded to 100 W; SE self-consumption
-//                 covers the rest (≤ 5 kW). Only SE follows the meter, so they never fight.
+//                 battery demand − SE max), rounded to 100 W; SE self-consumption
+//                 covers the rest (≤ SE max). Only SE follows the meter, so they never fight.
 //      CHARGE surplus: Anker charge = surplus − SE charge (≈ export + what the Anker already takes),
 //                 capped like above, rounded down to 100 W. Below 100 W → HOLD.
 //      RechargeablePower / DischargeablePower: 0 = the Anker can't charge / discharge now (empty or full),
@@ -267,7 +267,6 @@ public class HomeBatteryManagementHelper : IHomeBatteryManagementHelper
         GridChargingPower = _configuration.GetValue<int>("GRID_CHARGING_POWER"),
         AnkerMaximumPower = _configuration.GetValue("ANKER_MAX_POWER", 3500),
         SolarEdgeMaximumDischargePower = _configuration.GetValue("SOLAREDGE_MAX_DISCHARGE_POWER", 5000),
-        PeakThreshold = _configuration.GetValue<int?>("PEAK_POWER_THRESHOLD"),
         BalanceStep = _configuration.GetValue("BATTERY_BALANCE_STEP", 10)
     };
 
@@ -288,6 +287,7 @@ public class HomeBatteryManagementHelper : IHomeBatteryManagementHelper
             SolarEdgeBatteryPower = solarEdge.CurrentBatteryPower,
             GridPower = solarEdge.CurrentGridPower,
             SolarEdgeLevel = solarEdge.BatteryLevel,
+            SolarEdgeDischargeablePower = solarEdge.BatteryMaxDischargePower,
             AnkerAvailable = anker is not null,
             AnkerAcPower = anker is not null ? -anker.CurrentActivePower : 0M,
             AnkerLevel = anker?.BatteryLevel ?? 0M,

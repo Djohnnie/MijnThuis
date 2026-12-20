@@ -20,6 +20,7 @@ public class HomeBatteryManagementStepDefinitions
     private decimal _solarEdgeBatteryPower;
     private decimal _ankerAcPower;
     private decimal _houseLoad;
+    private decimal? _solarEdgeDischargeablePower;
     private decimal? _ankerRechargeablePower;
     private decimal? _ankerDischargeablePower;
     private decimal _injectionPrice = 5;
@@ -46,6 +47,9 @@ public class HomeBatteryManagementStepDefinitions
 
     [Given("the Anker battery charges at {int}W")]
     public void GivenTheAnkerBatteryChargesAt(int power) => _ankerAcPower = power;
+
+    [Given("the SolarEdge battery can discharge at most {int}W")]
+    public void GivenTheSolarEdgeBatteryCanDischargeAtMost(int power) => _solarEdgeDischargeablePower = power;
 
     [Given("the Anker battery can charge at most {int}W")]
     public void GivenTheAnkerBatteryCanChargeAtMost(int power) => _ankerRechargeablePower = power;
@@ -114,7 +118,6 @@ public class HomeBatteryManagementStepDefinitions
         GridChargingPower = 2000,
         AnkerMaximumPower = 3500,
         SolarEdgeMaximumDischargePower = 5000,
-        PeakThreshold = 5000,
         BalanceStep = balanceStep
     };
 
@@ -135,6 +138,7 @@ public class HomeBatteryManagementStepDefinitions
                 SolarEdgeBatteryPower = _solarEdgeBatteryPower,
                 GridPower = gridPower,
                 SolarEdgeLevel = _solarEdgeLevel,
+                SolarEdgeDischargeablePower = _solarEdgeDischargeablePower,
                 AnkerAvailable = _ankerAvailable,
                 AnkerAcPower = ankerAcPower,
                 AnkerLevel = _ankerLevel,

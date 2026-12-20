@@ -297,6 +297,25 @@ public class HomeBatteryManagementHelperTests
             .Returns(new DayAheadCheapestEnergyPricesEntry { EuroPerMWh = 100 });
     }
 
+    [Fact]
+    public async Task TheMaximumPowerReportedByTheSolarEdgeBatteryIsUsedAsPeakThreshold()
+    {
+        A.CallTo(() => _modbusService.GetBulkOverview()).Returns(new ModbusDataSet
+        {
+            BatteryLevel = 50,
+            BatteryMaxDischargePower = 4500,
+            CurrentGridPower = -4900,
+            StorageControlMode = StorageControlMode.MaximizeSelfConsumption
+        });
+        var state = new HomeBatteryManagementState();
+        state.Peak.Update(DateTime.Now.AddMinutes(-1), 4900, 4500, 4000);
+
+        await CreateHelper().ControlBatteries(state, CancellationToken.None);
+
+        state.LastMode.ShouldBe(HomeBatteryManagementMode.Peak);
+        A.CallTo(() => _ankerModbusService.SetActivePower(400)).MustHaveHappenedOnceExactly();
+    }
+
     // Grid power > 0 is export. Without solar, a negative grid power is the house load.
     private void SetSolarEdge(decimal level, decimal gridPower = -300, StorageControlMode storageControlMode = StorageControlMode.MaximizeSelfConsumption)
     {
