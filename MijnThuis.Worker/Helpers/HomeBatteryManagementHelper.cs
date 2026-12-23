@@ -65,7 +65,9 @@ namespace MijnThuis.Worker.Helpers;
 //      SE/ANK stalled  set when the battery being grid-charged takes < 50 % of the commanded power for
 //                 3 min (BMS refuses charge below 99 %); cleared only when the grid charge request ends
 //      SE empty   set at SE  ≤  2 %   cleared at   ≥ 10 %
-//      ANK empty  set at ANK ≤  2 % or DischargeablePower = 0 (its own reserve reached)
+//      ANK empty  set at ANK ≤ ANK min or DischargeablePower = 0
+//                 ANK min = discharge limit configured on the Anker (read via Modbus), or its backup
+//                 reserve when that is enabled and higher
 //                 cleared once ANK is 8 % above the level where it was set
 //                 (ignored while SE is empty as well, see 1f)
 //      SE max  = min(SOLAREDGE_MAX_DISCHARGE_POWER, maximum discharge power reported by the battery)
@@ -293,6 +295,7 @@ public class HomeBatteryManagementHelper : IHomeBatteryManagementHelper
             AnkerAvailable = anker is not null,
             AnkerAcPower = anker is not null ? -anker.CurrentActivePower : 0M,
             AnkerLevel = anker?.BatteryLevel ?? 0M,
+            AnkerMinimumLevel = GetAnkerMinimumLevel(anker),
             AnkerRechargeablePower = anker?.RechargeablePower,
             AnkerDischargeablePower = anker?.DischargeablePower,
             GridChargeRequest = gridChargeRequest,
@@ -360,6 +363,17 @@ public class HomeBatteryManagementHelper : IHomeBatteryManagementHelper
         state.LastMode = null;
         state.LastSolarEdgeCommand = null;
         state.LastAnkerCommand = null;
+    }
+
+    // The backup reserve only counts when it is switched on; the highest of both limits stops the battery first.
+    private static decimal GetAnkerMinimumLevel(AnkerModbusDataSet? anker)
+    {
+        if (anker is null)
+        {
+            return 0M;
+        }
+
+        return anker.IsBackupReserveEnabled ? Math.Max(anker.DischargeLimitSoc, anker.ReserveSoc) : anker.DischargeLimitSoc;
     }
 
     private async Task<AnkerModbusDataSet?> TryGetAnkerOverview()

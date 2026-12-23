@@ -15,6 +15,7 @@ public class HomeBatteryManagementStepDefinitions
 
     private decimal _solarEdgeLevel;
     private decimal _ankerLevel;
+    private decimal _ankerMinimumLevel;
     private bool _ankerAvailable = true;
     private decimal _solarPower;
     private decimal _solarEdgeBatteryPower;
@@ -35,6 +36,9 @@ public class HomeBatteryManagementStepDefinitions
 
     [Given("the Anker battery is at {int}%")]
     public void GivenTheAnkerBatteryIsAt(int level) => _ankerLevel = level;
+
+    [Given("the Anker battery has a configured minimum level of {int}%")]
+    public void GivenTheAnkerBatteryHasAConfiguredMinimumLevelOf(int level) => _ankerMinimumLevel = level;
 
     [Given("the Anker battery is not available")]
     public void GivenTheAnkerBatteryIsNotAvailable() => _ankerAvailable = false;
@@ -142,6 +146,7 @@ public class HomeBatteryManagementStepDefinitions
                 AnkerAvailable = _ankerAvailable,
                 AnkerAcPower = ankerAcPower,
                 AnkerLevel = _ankerLevel,
+                AnkerMinimumLevel = _ankerMinimumLevel,
                 AnkerRechargeablePower = _ankerRechargeablePower,
                 AnkerDischargeablePower = _ankerDischargeablePower,
                 GridChargeRequest = _gridChargeRequest,

@@ -83,6 +83,21 @@ Scenario: An Anker battery that just reached its reserve level is only retried a
 	When the batteries are checked
 	Then the mode should be AnkerSelfConsumption
 
+Scenario Outline: The Anker battery discharges down to the minimum level configured on the device
+	Given the SolarEdge battery is at 0%
+	And the Anker battery has a configured minimum level of <minimum>%
+	And the Anker battery is at <level>%
+	And the house uses 800W
+	When the batteries are checked
+	Then the mode should be <mode>
+
+Examples:
+	| minimum | level | mode                     |
+	| 0       | 1     | AnkerSelfConsumption     |
+	| 0       | 0     | SolarEdgeSelfConsumption |
+	| 10      | 11    | AnkerSelfConsumption     |
+	| 10      | 10    | SolarEdgeSelfConsumption |
+
 Scenario: Two empty batteries leave the SolarEdge battery following the grid meter
 	Given the SolarEdge battery is at 0%
 	And the Anker battery is at 5%

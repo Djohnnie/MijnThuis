@@ -108,7 +108,7 @@ and the SolarEdge battery discharges up to 5000W.", global::Reqnroll.Programming
         
         private static global::Reqnroll.Formatters.RuntimeSupport.FeatureLevelCucumberMessages InitializeCucumberMessages()
         {
-            return new global::Reqnroll.Formatters.RuntimeSupport.FeatureLevelCucumberMessages("Features/Workers/HomeBatteryManagement.feature.ndjson", 48);
+            return new global::Reqnroll.Formatters.RuntimeSupport.FeatureLevelCucumberMessages("Features/Workers/HomeBatteryManagement.feature.ndjson", 52);
         }
         
         async global::System.Threading.Tasks.Task global::Xunit.IAsyncLifetime.InitializeAsync()
@@ -506,15 +506,22 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             await this.ScenarioCleanupAsync();
         }
         
-        [global::Xunit.SkippableFactAttribute(DisplayName="Two empty batteries leave the SolarEdge battery following the grid meter")]
+        [global::Xunit.SkippableTheoryAttribute(DisplayName="The Anker battery discharges down to the minimum level configured on the device")]
         [global::Xunit.TraitAttribute("FeatureTitle", "Home Battery Management")]
-        [global::Xunit.TraitAttribute("Description", "Two empty batteries leave the SolarEdge battery following the grid meter")]
-        public async global::System.Threading.Tasks.Task TwoEmptyBatteriesLeaveTheSolarEdgeBatteryFollowingTheGridMeter()
+        [global::Xunit.TraitAttribute("Description", "The Anker battery discharges down to the minimum level configured on the device")]
+        [global::Xunit.InlineDataAttribute("0", "1", "AnkerSelfConsumption", "7", new string[0])]
+        [global::Xunit.InlineDataAttribute("0", "0", "SolarEdgeSelfConsumption", "8", new string[0])]
+        [global::Xunit.InlineDataAttribute("10", "11", "AnkerSelfConsumption", "9", new string[0])]
+        [global::Xunit.InlineDataAttribute("10", "10", "SolarEdgeSelfConsumption", "10", new string[0])]
+        public async global::System.Threading.Tasks.Task TheAnkerBatteryDischargesDownToTheMinimumLevelConfiguredOnTheDevice(string minimum, string level, string mode, string @__pickleIndex, string[] exampleTags)
         {
-            string[] tagsOfScenario = ((string[])(null));
+            string[] tagsOfScenario = exampleTags;
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "7";
-            global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("Two empty batteries leave the SolarEdge battery following the grid meter", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
+            argumentsOfScenario.Add("minimum", minimum);
+            argumentsOfScenario.Add("level", level);
+            argumentsOfScenario.Add("mode", mode);
+            string pickleIndex = @__pickleIndex;
+            global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("The Anker battery discharges down to the minimum level configured on the device", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Only one battery follows the grid meter when the house imports", null, tagsOfRule);
 #line 86
@@ -531,21 +538,64 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
  await testRunner.GivenAsync("the SolarEdge battery is at 0%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
 #line 88
- await testRunner.AndAsync("the Anker battery is at 5%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
+ await testRunner.AndAsync(string.Format("the Anker battery has a configured minimum level of {0}%", minimum), ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
 #line 89
- await testRunner.AndAsync("the Anker battery can discharge at most 0W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
+ await testRunner.AndAsync(string.Format("the Anker battery is at {0}%", level), ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
 #line 90
- await testRunner.AndAsync("the house uses 2500W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
+ await testRunner.AndAsync("the house uses 800W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
 #line 91
- await testRunner.WhenAsync("the batteries are checked 10 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
+ await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
 #line 92
+ await testRunner.ThenAsync(string.Format("the mode should be {0}", mode), ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
+#line hidden
+            }
+            await this.ScenarioCleanupAsync();
+        }
+        
+        [global::Xunit.SkippableFactAttribute(DisplayName="Two empty batteries leave the SolarEdge battery following the grid meter")]
+        [global::Xunit.TraitAttribute("FeatureTitle", "Home Battery Management")]
+        [global::Xunit.TraitAttribute("Description", "Two empty batteries leave the SolarEdge battery following the grid meter")]
+        public async global::System.Threading.Tasks.Task TwoEmptyBatteriesLeaveTheSolarEdgeBatteryFollowingTheGridMeter()
+        {
+            string[] tagsOfScenario = ((string[])(null));
+            global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
+            string pickleIndex = "11";
+            global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("Two empty batteries leave the SolarEdge battery following the grid meter", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
+            string[] tagsOfRule = ((string[])(null));
+            global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Only one battery follows the grid meter when the house imports", null, tagsOfRule);
+#line 101
+this.ScenarioInitialize(scenarioInfo, ruleInfo);
+#line hidden
+            if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
+            {
+                await testRunner.SkipScenarioAsync();
+            }
+            else
+            {
+                await this.ScenarioStartAsync();
+#line 102
+ await testRunner.GivenAsync("the SolarEdge battery is at 0%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
+#line hidden
+#line 103
+ await testRunner.AndAsync("the Anker battery is at 5%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
+#line hidden
+#line 104
+ await testRunner.AndAsync("the Anker battery can discharge at most 0W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
+#line hidden
+#line 105
+ await testRunner.AndAsync("the house uses 2500W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
+#line hidden
+#line 106
+ await testRunner.WhenAsync("the batteries are checked 10 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
+#line hidden
+#line 107
  await testRunner.ThenAsync("the mode should have been SolarEdgeSelfConsumption every time", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 93
+#line 108
  await testRunner.AndAsync("the Anker battery should be \"Hold\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
             }
@@ -559,12 +609,12 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "8";
+            string pickleIndex = "12";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("The fullest battery starts discharging", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Both batteries take turns discharging so their levels stay within 10% of each oth" +
                     "er", null, tagsOfRule);
-#line 97
+#line 112
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -574,25 +624,25 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 98
+#line 113
  await testRunner.GivenAsync("the SolarEdge battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 99
+#line 114
  await testRunner.AndAsync("the Anker battery is at 80%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 100
+#line 115
  await testRunner.AndAsync("the house uses 800W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 101
+#line 116
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 102
+#line 117
  await testRunner.ThenAsync("the mode should be AnkerSelfConsumption", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 103
+#line 118
  await testRunner.AndAsync("the SolarEdge battery should be \"Hold\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 104
+#line 119
  await testRunner.AndAsync("the Anker battery should be \"SelfConsumption\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
             }
@@ -606,12 +656,12 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "9";
+            string pickleIndex = "13";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("The SolarEdge battery discharges until it is 10% below the Anker battery", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Both batteries take turns discharging so their levels stay within 10% of each oth" +
                     "er", null, tagsOfRule);
-#line 106
+#line 121
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -621,34 +671,34 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 107
+#line 122
  await testRunner.GivenAsync("the SolarEdge battery is at 100%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 108
+#line 123
  await testRunner.AndAsync("the Anker battery is at 70%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 109
+#line 124
  await testRunner.AndAsync("the house uses 800W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 110
+#line 125
  await testRunner.AndAsync("the batteries were checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 111
+#line 126
  await testRunner.AndAsync("the SolarEdge battery is at 61%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 112
+#line 127
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 113
+#line 128
  await testRunner.ThenAsync("the mode should be SolarEdgeSelfConsumption", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 114
+#line 129
  await testRunner.GivenAsync("the SolarEdge battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 115
+#line 130
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 116
+#line 131
  await testRunner.ThenAsync("the mode should be AnkerSelfConsumption", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
             }
@@ -662,12 +712,12 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "10";
+            string pickleIndex = "14";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("The Anker battery discharges until it is 10% below the SolarEdge battery", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Both batteries take turns discharging so their levels stay within 10% of each oth" +
                     "er", null, tagsOfRule);
-#line 118
+#line 133
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -677,34 +727,34 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 119
+#line 134
  await testRunner.GivenAsync("the SolarEdge battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 120
+#line 135
  await testRunner.AndAsync("the Anker battery is at 70%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 121
+#line 136
  await testRunner.AndAsync("the house uses 800W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 122
+#line 137
  await testRunner.AndAsync("the batteries were checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 123
+#line 138
  await testRunner.AndAsync("the Anker battery is at 51%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 124
+#line 139
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 125
+#line 140
  await testRunner.ThenAsync("the mode should be AnkerSelfConsumption", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 126
+#line 141
  await testRunner.GivenAsync("the Anker battery is at 50%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 127
+#line 142
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 128
+#line 143
  await testRunner.ThenAsync("the mode should be SolarEdgeSelfConsumption", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
             }
@@ -720,13 +770,13 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "11";
+            string pickleIndex = "15";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("The SolarEdge battery takes over when the house needs more than the Anker battery" +
                     " can deliver", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Both batteries take turns discharging so their levels stay within 10% of each oth" +
                     "er", null, tagsOfRule);
-#line 130
+#line 145
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -736,31 +786,31 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 131
+#line 146
  await testRunner.GivenAsync("the SolarEdge battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 132
+#line 147
  await testRunner.AndAsync("the Anker battery is at 70%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 133
+#line 148
  await testRunner.AndAsync("the house uses 4000W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 134
+#line 149
  await testRunner.WhenAsync("the batteries are checked 2 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 135
+#line 150
  await testRunner.ThenAsync("the mode should have been AnkerSelfConsumption every time", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 136
+#line 151
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 137
+#line 152
  await testRunner.ThenAsync("the mode should be SolarEdgeSelfConsumption", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 138
+#line 153
  await testRunner.AndAsync("the SolarEdge battery should be \"SelfConsumption\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 139
+#line 154
  await testRunner.AndAsync("the Anker battery should be \"Hold\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
             }
@@ -776,13 +826,13 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "12";
+            string pickleIndex = "16";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("The Anker battery continues its turn once the house needs less than 3000W for 30 " +
                     "seconds", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Both batteries take turns discharging so their levels stay within 10% of each oth" +
                     "er", null, tagsOfRule);
-#line 141
+#line 156
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -792,31 +842,31 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 142
+#line 157
  await testRunner.GivenAsync("the SolarEdge battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 143
+#line 158
  await testRunner.AndAsync("the Anker battery is at 70%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 144
+#line 159
  await testRunner.AndAsync("the house uses 4000W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 145
+#line 160
  await testRunner.AndAsync("the batteries were checked 3 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 146
+#line 161
  await testRunner.AndAsync("the house uses 2900W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 147
+#line 162
  await testRunner.WhenAsync("the batteries are checked 2 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 148
+#line 163
  await testRunner.ThenAsync("the mode should have been SolarEdgeSelfConsumption every time", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 149
+#line 164
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 150
+#line 165
  await testRunner.ThenAsync("the mode should be AnkerSelfConsumption", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
             }
@@ -830,12 +880,12 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "13";
+            string pickleIndex = "17";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("During a peak in the Anker battery\'s turn both batteries discharge together", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Both batteries take turns discharging so their levels stay within 10% of each oth" +
                     "er", null, tagsOfRule);
-#line 152
+#line 167
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -845,25 +895,25 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 153
+#line 168
  await testRunner.GivenAsync("the SolarEdge battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 154
+#line 169
  await testRunner.AndAsync("the Anker battery is at 70%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 155
+#line 170
  await testRunner.AndAsync("the house uses 7200W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 156
+#line 171
  await testRunner.WhenAsync("the batteries are checked 3 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 157
+#line 172
  await testRunner.ThenAsync("the mode should be Peak", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 158
+#line 173
  await testRunner.AndAsync("the SolarEdge battery should be \"SelfConsumption\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 159
+#line 174
  await testRunner.AndAsync("the Anker battery should be \"Discharge 2200W\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
             }
@@ -877,11 +927,11 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "14";
+            string pickleIndex = "18";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("Solar surplus goes to the SolarEdge battery while the Anker battery is held", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Solar surplus charges the SolarEdge battery first, then the Anker battery", null, tagsOfRule);
-#line 163
+#line 178
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -891,31 +941,31 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 164
+#line 179
  await testRunner.GivenAsync("the SolarEdge battery is at 50%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 165
+#line 180
  await testRunner.AndAsync("the Anker battery is at 50%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 166
+#line 181
  await testRunner.AndAsync("the solar panels produce 3000W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 167
+#line 182
  await testRunner.AndAsync("the SolarEdge battery charges at 2500W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 168
+#line 183
  await testRunner.AndAsync("the house uses 500W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 169
+#line 184
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 170
+#line 185
  await testRunner.ThenAsync("the mode should be SurplusToSolarEdge", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 171
+#line 186
  await testRunner.AndAsync("the SolarEdge battery should be \"SelfConsumption\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 172
+#line 187
  await testRunner.AndAsync("the Anker battery should be \"Hold\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
             }
@@ -931,12 +981,12 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "15";
+            string pickleIndex = "19";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("A full SolarEdge battery is held and the Anker battery charges what would be expo" +
                     "rted", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Solar surplus charges the SolarEdge battery first, then the Anker battery", null, tagsOfRule);
-#line 174
+#line 189
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -946,31 +996,31 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 175
+#line 190
  await testRunner.GivenAsync("the SolarEdge battery is at 99%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 176
+#line 191
  await testRunner.AndAsync("the Anker battery is at 50%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 177
+#line 192
  await testRunner.AndAsync("the solar panels produce 3000W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 178
+#line 193
  await testRunner.AndAsync("the Anker battery charges at 2000W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 179
+#line 194
  await testRunner.AndAsync("the house uses 500W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 180
+#line 195
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 181
+#line 196
  await testRunner.ThenAsync("the mode should be SurplusToAnker", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 182
+#line 197
  await testRunner.AndAsync("the SolarEdge battery should be \"Hold\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 183
+#line 198
  await testRunner.AndAsync("the Anker battery should be \"Charge 2500W\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
             }
@@ -984,11 +1034,11 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "16";
+            string pickleIndex = "20";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("The Anker battery never charges faster than its maximum power", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Solar surplus charges the SolarEdge battery first, then the Anker battery", null, tagsOfRule);
-#line 185
+#line 200
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -998,25 +1048,25 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 186
+#line 201
  await testRunner.GivenAsync("the SolarEdge battery is at 100%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 187
+#line 202
  await testRunner.AndAsync("the Anker battery is at 50%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 188
+#line 203
  await testRunner.AndAsync("the solar panels produce 6000W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 189
+#line 204
  await testRunner.AndAsync("the house uses 500W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 190
+#line 205
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 191
+#line 206
  await testRunner.ThenAsync("the mode should be SurplusToAnker", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 192
+#line 207
  await testRunner.AndAsync("the Anker battery should be \"Charge 3500W\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
             }
@@ -1030,11 +1080,11 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "17";
+            string pickleIndex = "21";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("An Anker battery that cannot take any charge is not asked to charge the surplus", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Solar surplus charges the SolarEdge battery first, then the Anker battery", null, tagsOfRule);
-#line 194
+#line 209
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -1044,28 +1094,28 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 195
+#line 210
  await testRunner.GivenAsync("the SolarEdge battery is at 100%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 196
+#line 211
  await testRunner.AndAsync("the Anker battery is at 97%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 197
+#line 212
  await testRunner.AndAsync("the Anker battery can charge at most 0W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 198
+#line 213
  await testRunner.AndAsync("the solar panels produce 3000W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 199
+#line 214
  await testRunner.AndAsync("the house uses 500W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 200
+#line 215
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 201
+#line 216
  await testRunner.ThenAsync("the mode should be SurplusToAnker", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 202
+#line 217
  await testRunner.AndAsync("the Anker battery should be \"Hold\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
             }
@@ -1079,11 +1129,11 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "18";
+            string pickleIndex = "22";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("Surplus is exported when both batteries are full", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Solar surplus charges the SolarEdge battery first, then the Anker battery", null, tagsOfRule);
-#line 204
+#line 219
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -1093,28 +1143,28 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 205
+#line 220
  await testRunner.GivenAsync("the SolarEdge battery is at 100%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 206
+#line 221
  await testRunner.AndAsync("the Anker battery is at 99%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 207
+#line 222
  await testRunner.AndAsync("the solar panels produce 3000W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 208
+#line 223
  await testRunner.AndAsync("the house uses 500W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 209
+#line 224
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 210
+#line 225
  await testRunner.ThenAsync("the mode should be AllFull", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 211
+#line 226
  await testRunner.AndAsync("the SolarEdge battery should be \"SelfConsumption\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 212
+#line 227
  await testRunner.AndAsync("the Anker battery should be \"Hold\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
             }
@@ -1130,13 +1180,13 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "19";
+            string pickleIndex = "23";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("The maximum power reported by the SolarEdge battery decides when both batteries d" +
                     "ischarge", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Both batteries discharge together when the house needs more than the SolarEdge ba" +
                     "ttery can deliver", null, tagsOfRule);
-#line 216
+#line 231
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -1146,28 +1196,28 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 217
+#line 232
  await testRunner.GivenAsync("the SolarEdge battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 218
+#line 233
  await testRunner.AndAsync("the Anker battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 219
+#line 234
  await testRunner.AndAsync("the SolarEdge battery can discharge at most 4500W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 220
+#line 235
  await testRunner.AndAsync("the house uses 4900W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 221
+#line 236
  await testRunner.WhenAsync("the batteries are checked 3 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 222
+#line 237
  await testRunner.ThenAsync("the mode should be Peak", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 223
+#line 238
  await testRunner.AndAsync("the SolarEdge battery should be \"SelfConsumption\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 224
+#line 239
  await testRunner.AndAsync("the Anker battery should be \"Discharge 400W\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
             }
@@ -1183,13 +1233,13 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "20";
+            string pickleIndex = "24";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("A load the SolarEdge battery can deliver on its own does not use the Anker batter" +
                     "y", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Both batteries discharge together when the house needs more than the SolarEdge ba" +
                     "ttery can deliver", null, tagsOfRule);
-#line 226
+#line 241
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -1199,22 +1249,22 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 227
+#line 242
  await testRunner.GivenAsync("the SolarEdge battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 228
+#line 243
  await testRunner.AndAsync("the Anker battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 229
+#line 244
  await testRunner.AndAsync("the house uses 4900W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 230
+#line 245
  await testRunner.WhenAsync("the batteries are checked 4 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 231
+#line 246
  await testRunner.ThenAsync("the mode should have been SolarEdgeSelfConsumption every time", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 232
+#line 247
  await testRunner.AndAsync("the Anker battery should be \"Hold\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
             }
@@ -1228,12 +1278,12 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "21";
+            string pickleIndex = "25";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("The sauna makes both batteries discharge after 30 seconds", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Both batteries discharge together when the house needs more than the SolarEdge ba" +
                     "ttery can deliver", null, tagsOfRule);
-#line 234
+#line 249
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -1243,25 +1293,25 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 235
+#line 250
  await testRunner.GivenAsync("the SolarEdge battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 236
+#line 251
  await testRunner.AndAsync("the Anker battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 237
+#line 252
  await testRunner.AndAsync("the house uses 7200W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 238
+#line 253
  await testRunner.WhenAsync("the batteries are checked 3 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 239
+#line 254
  await testRunner.ThenAsync("the mode should be Peak", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 240
+#line 255
  await testRunner.AndAsync("the SolarEdge battery should be \"SelfConsumption\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 241
+#line 256
  await testRunner.AndAsync("the Anker battery should be \"Discharge 2200W\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
             }
@@ -1275,93 +1325,8 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "22";
+            string pickleIndex = "26";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("A short spike above 5kW does not trigger the peak mode", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
-            string[] tagsOfRule = ((string[])(null));
-            global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Both batteries discharge together when the house needs more than the SolarEdge ba" +
-                    "ttery can deliver", null, tagsOfRule);
-#line 243
-this.ScenarioInitialize(scenarioInfo, ruleInfo);
-#line hidden
-            if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
-            {
-                await testRunner.SkipScenarioAsync();
-            }
-            else
-            {
-                await this.ScenarioStartAsync();
-#line 244
- await testRunner.GivenAsync("the SolarEdge battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
-#line hidden
-#line 245
- await testRunner.AndAsync("the Anker battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
-#line hidden
-#line 246
- await testRunner.AndAsync("the house uses 7200W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
-#line hidden
-#line 247
- await testRunner.WhenAsync("the batteries are checked 2 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
-#line hidden
-#line 248
- await testRunner.ThenAsync("the mode should be SolarEdgeSelfConsumption", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
-#line hidden
-            }
-            await this.ScenarioCleanupAsync();
-        }
-        
-        [global::Xunit.SkippableFactAttribute(DisplayName="The Anker battery discharges at most 3500W during a peak")]
-        [global::Xunit.TraitAttribute("FeatureTitle", "Home Battery Management")]
-        [global::Xunit.TraitAttribute("Description", "The Anker battery discharges at most 3500W during a peak")]
-        public async global::System.Threading.Tasks.Task TheAnkerBatteryDischargesAtMost3500WDuringAPeak()
-        {
-            string[] tagsOfScenario = ((string[])(null));
-            global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "23";
-            global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("The Anker battery discharges at most 3500W during a peak", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
-            string[] tagsOfRule = ((string[])(null));
-            global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Both batteries discharge together when the house needs more than the SolarEdge ba" +
-                    "ttery can deliver", null, tagsOfRule);
-#line 250
-this.ScenarioInitialize(scenarioInfo, ruleInfo);
-#line hidden
-            if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
-            {
-                await testRunner.SkipScenarioAsync();
-            }
-            else
-            {
-                await this.ScenarioStartAsync();
-#line 251
- await testRunner.GivenAsync("the SolarEdge battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
-#line hidden
-#line 252
- await testRunner.AndAsync("the Anker battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
-#line hidden
-#line 253
- await testRunner.AndAsync("the house uses 10000W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
-#line hidden
-#line 254
- await testRunner.WhenAsync("the batteries are checked 3 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
-#line hidden
-#line 255
- await testRunner.ThenAsync("the mode should be Peak", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
-#line hidden
-#line 256
- await testRunner.AndAsync("the Anker battery should be \"Discharge 3500W\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
-#line hidden
-            }
-            await this.ScenarioCleanupAsync();
-        }
-        
-        [global::Xunit.SkippableFactAttribute(DisplayName="An empty Anker battery is not asked to discharge during a peak")]
-        [global::Xunit.TraitAttribute("FeatureTitle", "Home Battery Management")]
-        [global::Xunit.TraitAttribute("Description", "An empty Anker battery is not asked to discharge during a peak")]
-        public async global::System.Threading.Tasks.Task AnEmptyAnkerBatteryIsNotAskedToDischargeDuringAPeak()
-        {
-            string[] tagsOfScenario = ((string[])(null));
-            global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "24";
-            global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("An empty Anker battery is not asked to discharge during a peak", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Both batteries discharge together when the house needs more than the SolarEdge ba" +
                     "ttery can deliver", null, tagsOfRule);
@@ -1379,21 +1344,106 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
  await testRunner.GivenAsync("the SolarEdge battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
 #line 260
- await testRunner.AndAsync("the Anker battery is at 5%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
+ await testRunner.AndAsync("the Anker battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
 #line 261
- await testRunner.AndAsync("the Anker battery can discharge at most 0W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
-#line hidden
-#line 262
  await testRunner.AndAsync("the house uses 7200W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
+#line 262
+ await testRunner.WhenAsync("the batteries are checked 2 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
+#line hidden
 #line 263
+ await testRunner.ThenAsync("the mode should be SolarEdgeSelfConsumption", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
+#line hidden
+            }
+            await this.ScenarioCleanupAsync();
+        }
+        
+        [global::Xunit.SkippableFactAttribute(DisplayName="The Anker battery discharges at most 3500W during a peak")]
+        [global::Xunit.TraitAttribute("FeatureTitle", "Home Battery Management")]
+        [global::Xunit.TraitAttribute("Description", "The Anker battery discharges at most 3500W during a peak")]
+        public async global::System.Threading.Tasks.Task TheAnkerBatteryDischargesAtMost3500WDuringAPeak()
+        {
+            string[] tagsOfScenario = ((string[])(null));
+            global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
+            string pickleIndex = "27";
+            global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("The Anker battery discharges at most 3500W during a peak", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
+            string[] tagsOfRule = ((string[])(null));
+            global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Both batteries discharge together when the house needs more than the SolarEdge ba" +
+                    "ttery can deliver", null, tagsOfRule);
+#line 265
+this.ScenarioInitialize(scenarioInfo, ruleInfo);
+#line hidden
+            if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
+            {
+                await testRunner.SkipScenarioAsync();
+            }
+            else
+            {
+                await this.ScenarioStartAsync();
+#line 266
+ await testRunner.GivenAsync("the SolarEdge battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
+#line hidden
+#line 267
+ await testRunner.AndAsync("the Anker battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
+#line hidden
+#line 268
+ await testRunner.AndAsync("the house uses 10000W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
+#line hidden
+#line 269
  await testRunner.WhenAsync("the batteries are checked 3 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 264
+#line 270
  await testRunner.ThenAsync("the mode should be Peak", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 265
+#line 271
+ await testRunner.AndAsync("the Anker battery should be \"Discharge 3500W\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
+#line hidden
+            }
+            await this.ScenarioCleanupAsync();
+        }
+        
+        [global::Xunit.SkippableFactAttribute(DisplayName="An empty Anker battery is not asked to discharge during a peak")]
+        [global::Xunit.TraitAttribute("FeatureTitle", "Home Battery Management")]
+        [global::Xunit.TraitAttribute("Description", "An empty Anker battery is not asked to discharge during a peak")]
+        public async global::System.Threading.Tasks.Task AnEmptyAnkerBatteryIsNotAskedToDischargeDuringAPeak()
+        {
+            string[] tagsOfScenario = ((string[])(null));
+            global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
+            string pickleIndex = "28";
+            global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("An empty Anker battery is not asked to discharge during a peak", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
+            string[] tagsOfRule = ((string[])(null));
+            global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Both batteries discharge together when the house needs more than the SolarEdge ba" +
+                    "ttery can deliver", null, tagsOfRule);
+#line 273
+this.ScenarioInitialize(scenarioInfo, ruleInfo);
+#line hidden
+            if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
+            {
+                await testRunner.SkipScenarioAsync();
+            }
+            else
+            {
+                await this.ScenarioStartAsync();
+#line 274
+ await testRunner.GivenAsync("the SolarEdge battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
+#line hidden
+#line 275
+ await testRunner.AndAsync("the Anker battery is at 5%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
+#line hidden
+#line 276
+ await testRunner.AndAsync("the Anker battery can discharge at most 0W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
+#line hidden
+#line 277
+ await testRunner.AndAsync("the house uses 7200W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
+#line hidden
+#line 278
+ await testRunner.WhenAsync("the batteries are checked 3 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
+#line hidden
+#line 279
+ await testRunner.ThenAsync("the mode should be Peak", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
+#line hidden
+#line 280
  await testRunner.AndAsync("the Anker battery should be \"Hold\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
             }
@@ -1407,12 +1457,12 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "25";
+            string pickleIndex = "29";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("The peak mode ends 30 seconds after the house uses less than 4500W", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Both batteries discharge together when the house needs more than the SolarEdge ba" +
                     "ttery can deliver", null, tagsOfRule);
-#line 267
+#line 282
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -1422,31 +1472,31 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 268
+#line 283
  await testRunner.GivenAsync("the SolarEdge battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 269
+#line 284
  await testRunner.AndAsync("the Anker battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 270
+#line 285
  await testRunner.AndAsync("the house uses 7200W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 271
+#line 286
  await testRunner.AndAsync("the batteries were checked 3 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 272
+#line 287
  await testRunner.AndAsync("the house uses 4000W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 273
+#line 288
  await testRunner.WhenAsync("the batteries are checked 2 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 274
+#line 289
  await testRunner.ThenAsync("the mode should be Peak", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 275
+#line 290
  await testRunner.WhenAsync("the batteries are checked 1 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 276
+#line 291
  await testRunner.ThenAsync("the mode should be SolarEdgeSelfConsumption", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
             }
@@ -1460,12 +1510,12 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "26";
+            string pickleIndex = "30";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("During a peak with an empty SolarEdge battery only the Anker battery helps", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Both batteries discharge together when the house needs more than the SolarEdge ba" +
                     "ttery can deliver", null, tagsOfRule);
-#line 278
+#line 293
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -1475,19 +1525,19 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 279
+#line 294
  await testRunner.GivenAsync("the SolarEdge battery is at 1%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 280
+#line 295
  await testRunner.AndAsync("the Anker battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 281
+#line 296
  await testRunner.AndAsync("the house uses 7200W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 282
+#line 297
  await testRunner.WhenAsync("the batteries are checked 3 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 283
+#line 298
  await testRunner.ThenAsync("the mode should be AnkerSelfConsumption", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
             }
@@ -1503,13 +1553,13 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "27";
+            string pickleIndex = "31";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("A scheduled cheap period charges the SolarEdge battery and holds the Anker batter" +
                     "y", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Grid charging charges one battery at a time and both take turns so their levels s" +
                     "tay within 10% of each other", null, tagsOfRule);
-#line 287
+#line 302
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -1519,28 +1569,28 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 288
+#line 303
  await testRunner.GivenAsync("the SolarEdge battery is at 40%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 289
+#line 304
  await testRunner.AndAsync("the Anker battery is at 40%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 290
+#line 305
  await testRunner.AndAsync("the house uses 300W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 291
+#line 306
  await testRunner.AndAsync("a scheduled cheap period ends in 30 minutes", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 292
+#line 307
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 293
+#line 308
  await testRunner.ThenAsync("the mode should be GridChargeSolarEdge", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 294
+#line 309
  await testRunner.AndAsync("the SolarEdge battery should be \"Charge 1700W for 00:30\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 295
+#line 310
  await testRunner.AndAsync("the Anker battery should be \"Hold\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
             }
@@ -1554,12 +1604,12 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "28";
+            string pickleIndex = "32";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("A full SolarEdge battery is held while the Anker battery charges from the grid", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Grid charging charges one battery at a time and both take turns so their levels s" +
                     "tay within 10% of each other", null, tagsOfRule);
-#line 297
+#line 312
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -1569,28 +1619,28 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 298
+#line 313
  await testRunner.GivenAsync("the SolarEdge battery is at 99%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 299
+#line 314
  await testRunner.AndAsync("the Anker battery is at 40%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 300
+#line 315
  await testRunner.AndAsync("the house uses 300W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 301
+#line 316
  await testRunner.AndAsync("a scheduled cheap period ends in 30 minutes", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 302
+#line 317
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 303
+#line 318
  await testRunner.ThenAsync("the mode should be GridChargeAnker", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 304
+#line 319
  await testRunner.AndAsync("the SolarEdge battery should be \"Hold\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 305
+#line 320
  await testRunner.AndAsync("the Anker battery should be \"Charge 1700W\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
             }
@@ -1604,12 +1654,12 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "29";
+            string pickleIndex = "33";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("The emptiest battery is grid-charged first", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Grid charging charges one battery at a time and both take turns so their levels s" +
                     "tay within 10% of each other", null, tagsOfRule);
-#line 307
+#line 322
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -1619,28 +1669,28 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 308
+#line 323
  await testRunner.GivenAsync("the SolarEdge battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 309
+#line 324
  await testRunner.AndAsync("the Anker battery is at 40%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 310
+#line 325
  await testRunner.AndAsync("the house uses 300W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 311
+#line 326
  await testRunner.AndAsync("a scheduled cheap period ends in 30 minutes", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 312
+#line 327
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 313
+#line 328
  await testRunner.ThenAsync("the mode should be GridChargeAnker", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 314
+#line 329
  await testRunner.AndAsync("the SolarEdge battery should be \"Hold\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 315
+#line 330
  await testRunner.AndAsync("the Anker battery should be \"Charge 1700W\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
             }
@@ -1654,12 +1704,12 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "30";
+            string pickleIndex = "34";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("The SolarEdge battery is grid-charged until it is 10% above the Anker battery", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Grid charging charges one battery at a time and both take turns so their levels s" +
                     "tay within 10% of each other", null, tagsOfRule);
-#line 317
+#line 332
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -1669,37 +1719,37 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 318
+#line 333
  await testRunner.GivenAsync("the SolarEdge battery is at 40%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 319
+#line 334
  await testRunner.AndAsync("the Anker battery is at 45%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 320
+#line 335
  await testRunner.AndAsync("the house uses 300W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 321
+#line 336
  await testRunner.AndAsync("a scheduled cheap period ends in 60 minutes", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 322
+#line 337
  await testRunner.AndAsync("the batteries were checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 323
+#line 338
  await testRunner.AndAsync("the SolarEdge battery is at 54%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 324
+#line 339
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 325
+#line 340
  await testRunner.ThenAsync("the mode should be GridChargeSolarEdge", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 326
+#line 341
  await testRunner.GivenAsync("the SolarEdge battery is at 55%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 327
+#line 342
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 328
+#line 343
  await testRunner.ThenAsync("the mode should be GridChargeAnker", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
             }
@@ -1713,12 +1763,12 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "31";
+            string pickleIndex = "35";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("The Anker battery is grid-charged until it is 10% above the SolarEdge battery", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Grid charging charges one battery at a time and both take turns so their levels s" +
                     "tay within 10% of each other", null, tagsOfRule);
-#line 330
+#line 345
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -1728,37 +1778,37 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 331
+#line 346
  await testRunner.GivenAsync("the SolarEdge battery is at 50%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 332
+#line 347
  await testRunner.AndAsync("the Anker battery is at 40%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 333
+#line 348
  await testRunner.AndAsync("the house uses 300W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 334
+#line 349
  await testRunner.AndAsync("a scheduled cheap period ends in 60 minutes", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 335
+#line 350
  await testRunner.AndAsync("the batteries were checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 336
+#line 351
  await testRunner.AndAsync("the Anker battery is at 59%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 337
+#line 352
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 338
+#line 353
  await testRunner.ThenAsync("the mode should be GridChargeAnker", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 339
+#line 354
  await testRunner.GivenAsync("the Anker battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 340
+#line 355
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 341
+#line 356
  await testRunner.ThenAsync("the mode should be GridChargeSolarEdge", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
             }
@@ -1774,13 +1824,13 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "32";
+            string pickleIndex = "36";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("The SolarEdge battery is grid-charged when the Anker battery cannot take any char" +
                     "ge", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Grid charging charges one battery at a time and both take turns so their levels s" +
                     "tay within 10% of each other", null, tagsOfRule);
-#line 343
+#line 358
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -1790,28 +1840,28 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 344
+#line 359
  await testRunner.GivenAsync("the SolarEdge battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 345
+#line 360
  await testRunner.AndAsync("the Anker battery is at 40%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 346
+#line 361
  await testRunner.AndAsync("the Anker battery can charge at most 0W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 347
+#line 362
  await testRunner.AndAsync("the house uses 300W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 348
+#line 363
  await testRunner.AndAsync("a scheduled cheap period ends in 30 minutes", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 349
+#line 364
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 350
+#line 365
  await testRunner.ThenAsync("the mode should be GridChargeSolarEdge", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 351
+#line 366
  await testRunner.AndAsync("the Anker battery should be \"Hold\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
             }
@@ -1825,12 +1875,12 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "33";
+            string pickleIndex = "37";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("Without balancing the SolarEdge battery is grid-charged first", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Grid charging charges one battery at a time and both take turns so their levels s" +
                     "tay within 10% of each other", null, tagsOfRule);
-#line 353
+#line 368
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -1840,25 +1890,25 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 354
+#line 369
  await testRunner.GivenAsync("the battery balance step is 0%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 355
+#line 370
  await testRunner.AndAsync("the SolarEdge battery is at 60%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 356
+#line 371
  await testRunner.AndAsync("the Anker battery is at 40%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 357
+#line 372
  await testRunner.AndAsync("the house uses 300W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 358
+#line 373
  await testRunner.AndAsync("a scheduled cheap period ends in 30 minutes", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 359
+#line 374
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 360
+#line 375
  await testRunner.ThenAsync("the mode should be GridChargeSolarEdge", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
             }
@@ -1872,12 +1922,12 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "34";
+            string pickleIndex = "38";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("A scheduled cheap period does not charge while the house uses 1000W or more", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Grid charging charges one battery at a time and both take turns so their levels s" +
                     "tay within 10% of each other", null, tagsOfRule);
-#line 362
+#line 377
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -1887,22 +1937,22 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 363
+#line 378
  await testRunner.GivenAsync("the SolarEdge battery is at 40%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 364
+#line 379
  await testRunner.AndAsync("the Anker battery is at 40%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 365
+#line 380
  await testRunner.AndAsync("the house uses 1200W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 366
+#line 381
  await testRunner.AndAsync("a scheduled cheap period ends in 30 minutes", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 367
+#line 382
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 368
+#line 383
  await testRunner.ThenAsync("the mode should be SolarEdgeSelfConsumption", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
             }
@@ -1918,77 +1968,9 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "35";
+            string pickleIndex = "39";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("A paused scheduled cheap period only resumes when the house uses less than 800W f" +
                     "or a minute", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
-            string[] tagsOfRule = ((string[])(null));
-            global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Grid charging charges one battery at a time and both take turns so their levels s" +
-                    "tay within 10% of each other", null, tagsOfRule);
-#line 370
-this.ScenarioInitialize(scenarioInfo, ruleInfo);
-#line hidden
-            if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
-            {
-                await testRunner.SkipScenarioAsync();
-            }
-            else
-            {
-                await this.ScenarioStartAsync();
-#line 371
- await testRunner.GivenAsync("the SolarEdge battery is at 40%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
-#line hidden
-#line 372
- await testRunner.AndAsync("the Anker battery is at 40%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
-#line hidden
-#line 373
- await testRunner.AndAsync("a scheduled cheap period ends in 60 minutes", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
-#line hidden
-#line 374
- await testRunner.AndAsync("the house uses 1200W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
-#line hidden
-#line 375
- await testRunner.AndAsync("the batteries were checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
-#line hidden
-#line 376
- await testRunner.AndAsync("the house uses 900W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
-#line hidden
-#line 377
- await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
-#line hidden
-#line 378
- await testRunner.ThenAsync("the mode should be SolarEdgeSelfConsumption", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
-#line hidden
-#line 379
- await testRunner.GivenAsync("the house uses 700W", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
-#line hidden
-#line 380
- await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
-#line hidden
-#line 381
- await testRunner.ThenAsync("the mode should be SolarEdgeSelfConsumption", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
-#line hidden
-#line 382
- await testRunner.WhenAsync("the batteries are checked 3 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
-#line hidden
-#line 383
- await testRunner.ThenAsync("the mode should be GridChargeSolarEdge", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
-#line hidden
-            }
-            await this.ScenarioCleanupAsync();
-        }
-        
-        [global::Xunit.SkippableFactAttribute(DisplayName="The grid charging setpoint is rounded down so small load changes don\'t cause new " +
-            "commands")]
-        [global::Xunit.TraitAttribute("FeatureTitle", "Home Battery Management")]
-        [global::Xunit.TraitAttribute("Description", "The grid charging setpoint is rounded down so small load changes don\'t cause new " +
-            "commands")]
-        public async global::System.Threading.Tasks.Task TheGridChargingSetpointIsRoundedDownSoSmallLoadChangesDontCauseNewCommands()
-        {
-            string[] tagsOfScenario = ((string[])(null));
-            global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "36";
-            global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("The grid charging setpoint is rounded down so small load changes don\'t cause new " +
-                    "commands", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Grid charging charges one battery at a time and both take turns so their levels s" +
                     "tay within 10% of each other", null, tagsOfRule);
@@ -2009,24 +1991,92 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
  await testRunner.AndAsync("the Anker battery is at 40%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
 #line 388
- await testRunner.AndAsync("the house uses 320W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
+ await testRunner.AndAsync("a scheduled cheap period ends in 60 minutes", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
 #line 389
- await testRunner.AndAsync("a scheduled cheap period ends in 30 minutes", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
+ await testRunner.AndAsync("the house uses 1200W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
 #line 390
- await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
+ await testRunner.AndAsync("the batteries were checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
 #line 391
- await testRunner.ThenAsync("the SolarEdge battery should be \"Charge 1600W for 00:30\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
+ await testRunner.AndAsync("the house uses 900W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
 #line 392
- await testRunner.GivenAsync("the house uses 390W", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
-#line hidden
-#line 393
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
+#line 393
+ await testRunner.ThenAsync("the mode should be SolarEdgeSelfConsumption", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
+#line hidden
 #line 394
+ await testRunner.GivenAsync("the house uses 700W", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
+#line hidden
+#line 395
+ await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
+#line hidden
+#line 396
+ await testRunner.ThenAsync("the mode should be SolarEdgeSelfConsumption", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
+#line hidden
+#line 397
+ await testRunner.WhenAsync("the batteries are checked 3 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
+#line hidden
+#line 398
+ await testRunner.ThenAsync("the mode should be GridChargeSolarEdge", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
+#line hidden
+            }
+            await this.ScenarioCleanupAsync();
+        }
+        
+        [global::Xunit.SkippableFactAttribute(DisplayName="The grid charging setpoint is rounded down so small load changes don\'t cause new " +
+            "commands")]
+        [global::Xunit.TraitAttribute("FeatureTitle", "Home Battery Management")]
+        [global::Xunit.TraitAttribute("Description", "The grid charging setpoint is rounded down so small load changes don\'t cause new " +
+            "commands")]
+        public async global::System.Threading.Tasks.Task TheGridChargingSetpointIsRoundedDownSoSmallLoadChangesDontCauseNewCommands()
+        {
+            string[] tagsOfScenario = ((string[])(null));
+            global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
+            string pickleIndex = "40";
+            global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("The grid charging setpoint is rounded down so small load changes don\'t cause new " +
+                    "commands", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
+            string[] tagsOfRule = ((string[])(null));
+            global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Grid charging charges one battery at a time and both take turns so their levels s" +
+                    "tay within 10% of each other", null, tagsOfRule);
+#line 400
+this.ScenarioInitialize(scenarioInfo, ruleInfo);
+#line hidden
+            if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
+            {
+                await testRunner.SkipScenarioAsync();
+            }
+            else
+            {
+                await this.ScenarioStartAsync();
+#line 401
+ await testRunner.GivenAsync("the SolarEdge battery is at 40%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
+#line hidden
+#line 402
+ await testRunner.AndAsync("the Anker battery is at 40%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
+#line hidden
+#line 403
+ await testRunner.AndAsync("the house uses 320W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
+#line hidden
+#line 404
+ await testRunner.AndAsync("a scheduled cheap period ends in 30 minutes", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
+#line hidden
+#line 405
+ await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
+#line hidden
+#line 406
+ await testRunner.ThenAsync("the SolarEdge battery should be \"Charge 1600W for 00:30\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
+#line hidden
+#line 407
+ await testRunner.GivenAsync("the house uses 390W", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
+#line hidden
+#line 408
+ await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
+#line hidden
+#line 409
  await testRunner.ThenAsync("the SolarEdge battery should be \"Charge 1600W for 00:29\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
             }
@@ -2040,12 +2090,12 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "37";
+            string pickleIndex = "41";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("A scheduled cheap period with less than a minute left does not charge", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Grid charging charges one battery at a time and both take turns so their levels s" +
                     "tay within 10% of each other", null, tagsOfRule);
-#line 396
+#line 411
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -2055,22 +2105,22 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 397
+#line 412
  await testRunner.GivenAsync("the SolarEdge battery is at 40%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 398
+#line 413
  await testRunner.AndAsync("the Anker battery is at 40%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 399
+#line 414
  await testRunner.AndAsync("the house uses 300W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 400
+#line 415
  await testRunner.AndAsync("a scheduled cheap period ends in 0 minutes", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 401
+#line 416
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 402
+#line 417
  await testRunner.ThenAsync("the mode should be SolarEdgeSelfConsumption", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
             }
@@ -2084,12 +2134,12 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "38";
+            string pickleIndex = "42";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("Manual charging keeps the grid import at the requested power", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Grid charging charges one battery at a time and both take turns so their levels s" +
                     "tay within 10% of each other", null, tagsOfRule);
-#line 404
+#line 419
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -2099,25 +2149,25 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 405
+#line 420
  await testRunner.GivenAsync("the SolarEdge battery is at 40%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 406
+#line 421
  await testRunner.AndAsync("the Anker battery is at 40%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 407
+#line 422
  await testRunner.AndAsync("the house uses 1500W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 408
+#line 423
  await testRunner.AndAsync("manual grid charging is requested at 2000W for 60 minutes", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 409
+#line 424
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 410
+#line 425
  await testRunner.ThenAsync("the mode should be GridChargeSolarEdge", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 411
+#line 426
  await testRunner.AndAsync("the SolarEdge battery should be \"Charge 500W for 01:00\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
             }
@@ -2131,12 +2181,12 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "39";
+            string pickleIndex = "43";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("Manual charging stops when both batteries are full", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Grid charging charges one battery at a time and both take turns so their levels s" +
                     "tay within 10% of each other", null, tagsOfRule);
-#line 413
+#line 428
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -2146,25 +2196,25 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 414
+#line 429
  await testRunner.GivenAsync("the SolarEdge battery is at 100%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 415
+#line 430
  await testRunner.AndAsync("the Anker battery is at 100%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 416
+#line 431
  await testRunner.AndAsync("the house uses 300W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 417
+#line 432
  await testRunner.AndAsync("manual grid charging is requested at 2000W for 60 minutes", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 418
+#line 433
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 419
+#line 434
  await testRunner.ThenAsync("the mode should be AllFull", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 420
+#line 435
  await testRunner.AndAsync("manual charging should be stopped", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
             }
@@ -2178,12 +2228,12 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "40";
+            string pickleIndex = "44";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("A SolarEdge battery that stops accepting charge hands over to the Anker battery", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Grid charging charges one battery at a time and both take turns so their levels s" +
                     "tay within 10% of each other", null, tagsOfRule);
-#line 422
+#line 437
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -2193,28 +2243,28 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 423
+#line 438
  await testRunner.GivenAsync("the SolarEdge battery is at 97%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 424
+#line 439
  await testRunner.AndAsync("the Anker battery is at 97%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 425
+#line 440
  await testRunner.AndAsync("the house uses 300W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 426
+#line 441
  await testRunner.AndAsync("a scheduled cheap period ends in 30 minutes", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 427
+#line 442
  await testRunner.WhenAsync("the batteries are checked 13 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 428
+#line 443
  await testRunner.ThenAsync("the mode should be GridChargeSolarEdge", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 429
+#line 444
  await testRunner.WhenAsync("the batteries are checked 1 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 430
+#line 445
  await testRunner.ThenAsync("the mode should be GridChargeAnker", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
             }
@@ -2230,13 +2280,13 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "41";
+            string pickleIndex = "45";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("A stalled SolarEdge battery stays handed over to the Anker battery, even far belo" +
                     "w 95%", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Grid charging charges one battery at a time and both take turns so their levels s" +
                     "tay within 10% of each other", null, tagsOfRule);
-#line 432
+#line 447
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -2246,31 +2296,31 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 433
+#line 448
  await testRunner.GivenAsync("the SolarEdge battery is at 40%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 434
+#line 449
  await testRunner.AndAsync("the Anker battery is at 40%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 435
+#line 450
  await testRunner.AndAsync("the Anker battery charges at 1500W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 436
+#line 451
  await testRunner.AndAsync("the house uses 300W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 437
+#line 452
  await testRunner.AndAsync("a scheduled cheap period ends in 60 minutes", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 438
+#line 453
  await testRunner.WhenAsync("the batteries are checked 14 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 439
+#line 454
  await testRunner.ThenAsync("the mode should be GridChargeAnker", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 440
+#line 455
  await testRunner.WhenAsync("the batteries are checked 20 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 441
+#line 456
  await testRunner.ThenAsync("the mode should have been GridChargeAnker every time", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
             }
@@ -2284,12 +2334,12 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "42";
+            string pickleIndex = "46";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("The stalled latch is released when the grid charge request ends", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Grid charging charges one battery at a time and both take turns so their levels s" +
                     "tay within 10% of each other", null, tagsOfRule);
-#line 443
+#line 458
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -2299,40 +2349,40 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 444
+#line 459
  await testRunner.GivenAsync("the SolarEdge battery is at 40%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 445
+#line 460
  await testRunner.AndAsync("the Anker battery is at 40%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 446
+#line 461
  await testRunner.AndAsync("the Anker battery charges at 1500W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 447
+#line 462
  await testRunner.AndAsync("the house uses 300W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 448
+#line 463
  await testRunner.AndAsync("a scheduled cheap period ends in 60 minutes", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 449
+#line 464
  await testRunner.AndAsync("the batteries were checked 14 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 450
+#line 465
  await testRunner.AndAsync("the scheduled cheap period has ended", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 451
+#line 466
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 452
+#line 467
  await testRunner.ThenAsync("the mode should be SolarEdgeSelfConsumption", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 453
+#line 468
  await testRunner.GivenAsync("a scheduled cheap period ends in 30 minutes", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 454
+#line 469
  await testRunner.WhenAsync("the batteries are checked", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 455
+#line 470
  await testRunner.ThenAsync("the mode should be GridChargeSolarEdge", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
             }
@@ -2346,12 +2396,12 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "43";
+            string pickleIndex = "47";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("A SolarEdge battery taking more than half of the commanded power is not stalled", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Grid charging charges one battery at a time and both take turns so their levels s" +
                     "tay within 10% of each other", null, tagsOfRule);
-#line 457
+#line 472
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -2361,25 +2411,25 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 458
+#line 473
  await testRunner.GivenAsync("the SolarEdge battery is at 40%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 459
+#line 474
  await testRunner.AndAsync("the Anker battery is at 40%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 460
+#line 475
  await testRunner.AndAsync("the SolarEdge battery charges at 1000W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 461
+#line 476
  await testRunner.AndAsync("the house uses 300W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 462
+#line 477
  await testRunner.AndAsync("a scheduled cheap period ends in 60 minutes", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 463
+#line 478
  await testRunner.WhenAsync("the batteries are checked 20 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 464
+#line 479
  await testRunner.ThenAsync("the mode should be GridChargeSolarEdge", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
             }
@@ -2395,13 +2445,13 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "44";
+            string pickleIndex = "48";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("Export is limited when both batteries are full and the injection price is negativ" +
                     "e", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Export is only limited when the injection price is negative and no battery can st" +
                     "ore the surplus", null, tagsOfRule);
-#line 468
+#line 483
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -2411,25 +2461,25 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 469
+#line 484
  await testRunner.GivenAsync("the SolarEdge battery is at 100%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 470
+#line 485
  await testRunner.AndAsync("the Anker battery is at 100%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 471
+#line 486
  await testRunner.AndAsync("the solar panels produce 3000W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 472
+#line 487
  await testRunner.AndAsync("the house uses 500W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 473
+#line 488
  await testRunner.AndAsync("the injection price is -2 cents", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 474
+#line 489
  await testRunner.WhenAsync("the batteries are checked 2 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 475
+#line 490
  await testRunner.ThenAsync("export should be limited", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
             }
@@ -2443,12 +2493,12 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
-            string pickleIndex = "45";
+            string pickleIndex = "49";
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("Export is not limited while only the Anker battery can still store the surplus", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = new global::Reqnroll.RuleInfo("Export is only limited when the injection price is negative and no battery can st" +
                     "ore the surplus", null, tagsOfRule);
-#line 477
+#line 492
 this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -2458,28 +2508,28 @@ this.ScenarioInitialize(scenarioInfo, ruleInfo);
             else
             {
                 await this.ScenarioStartAsync();
-#line 478
+#line 493
  await testRunner.GivenAsync("the SolarEdge battery is at 100%", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 479
+#line 494
  await testRunner.AndAsync("the Anker battery is at 50%", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 480
+#line 495
  await testRunner.AndAsync("the solar panels produce 3000W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 481
+#line 496
  await testRunner.AndAsync("the house uses 500W", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 482
+#line 497
  await testRunner.AndAsync("the injection price is -2 cents", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 483
+#line 498
  await testRunner.AndAsync("export is limited", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 484
+#line 499
  await testRunner.WhenAsync("the batteries are checked 2 times every 15 seconds", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 485
+#line 500
  await testRunner.ThenAsync("export should be reset", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
             }

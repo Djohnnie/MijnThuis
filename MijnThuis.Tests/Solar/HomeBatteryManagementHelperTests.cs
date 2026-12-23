@@ -316,6 +316,29 @@ public class HomeBatteryManagementHelperTests
         A.CallTo(() => _ankerModbusService.SetActivePower(400)).MustHaveHappenedOnceExactly();
     }
 
+    [Theory]
+    [InlineData(0, 20, false, HomeBatteryManagementMode.AnkerSelfConsumption)]
+    [InlineData(0, 20, true, HomeBatteryManagementMode.SolarEdgeSelfConsumption)]
+    [InlineData(10, 5, true, HomeBatteryManagementMode.SolarEdgeSelfConsumption)]
+    [InlineData(5, 5, true, HomeBatteryManagementMode.AnkerSelfConsumption)]
+    public async Task TheMinimumLevelConfiguredOnTheAnkerBatteryIsUsed(int dischargeLimit, int reserve, bool isReserveEnabled, HomeBatteryManagementMode expectedMode)
+    {
+        SetSolarEdge(level: 0, gridPower: -800);
+        A.CallTo(() => _ankerModbusService.GetBulkOverview()).Returns(new AnkerModbusDataSet
+        {
+            BatteryLevel = 6,
+            WorkMode = AnkerWorkMode.ThirdPartyControl,
+            DischargeLimitSoc = dischargeLimit,
+            ReserveSoc = reserve,
+            IsBackupReserveEnabled = isReserveEnabled
+        });
+        var state = new HomeBatteryManagementState();
+
+        await CreateHelper().ControlBatteries(state, CancellationToken.None);
+
+        state.LastMode.ShouldBe(expectedMode);
+    }
+
     // Grid power > 0 is export. Without solar, a negative grid power is the house load.
     private void SetSolarEdge(decimal level, decimal gridPower = -300, StorageControlMode storageControlMode = StorageControlMode.MaximizeSelfConsumption)
     {

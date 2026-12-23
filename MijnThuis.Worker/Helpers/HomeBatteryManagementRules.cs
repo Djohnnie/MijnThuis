@@ -60,10 +60,10 @@ public static class HomeBatteryManagementRules
         if (input.SolarEdgeLevel <= EmptyLevel) state.SolarEdgeEmpty = true;
         else if (input.SolarEdgeLevel >= NotEmptyAnymoreLevel) state.SolarEdgeEmpty = false;
 
-        // The Anker battery stops at its own reserve level, which is only visible as "can't discharge any more".
+        // The Anker battery stops at the minimum level configured on the device, or earlier when it reports that it can't discharge.
         if (input.AnkerAvailable)
         {
-            if (input.AnkerDischargeablePower == 0 || input.AnkerLevel <= EmptyLevel)
+            if (input.AnkerDischargeablePower == 0 || input.AnkerLevel <= input.AnkerMinimumLevel)
             {
                 state.AnkerEmpty = true;
                 state.AnkerEmptyAtLevel = input.AnkerLevel;
@@ -452,6 +452,9 @@ public class HomeBatteryManagementInput
     public bool AnkerAvailable { get; init; }
     public decimal AnkerAcPower { get; init; }
     public decimal AnkerLevel { get; init; }
+
+    // Lowest level (%) the Anker battery may discharge to, as configured on the device.
+    public decimal AnkerMinimumLevel { get; init; }
 
     // Live limits reported by the Anker battery: 0 means it cannot charge/discharge right now, null means unknown.
     public decimal? AnkerRechargeablePower { get; init; }
