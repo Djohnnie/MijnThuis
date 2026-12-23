@@ -22,6 +22,7 @@ public static class HomeBatteryManagementRules
     public const decimal ExportLimitBatteryChargingPower = 250M;
     public const int ExportLimitRequiredConsecutiveDecisions = 2;
     public static readonly TimeSpan PeakConfirmationDuration = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan AnkerEmptyRetryDelay = TimeSpan.FromMinutes(1);
     public static readonly TimeSpan StalledChargingDuration = TimeSpan.FromMinutes(3);
     public static readonly TimeSpan ScheduledChargingMinimumPause = TimeSpan.FromMinutes(1);
     public static readonly TimeSpan MinimumChargingDuration = TimeSpan.FromMinutes(1);
@@ -66,6 +67,7 @@ public static class HomeBatteryManagementRules
             {
                 state.AnkerEmpty = true;
                 state.AnkerEmptyAtLevel = input.AnkerLevel;
+                state.AnkerLastSeenEmpty = input.Now;
             }
             else if (input.AnkerLevel >= state.AnkerEmptyAtLevel + AnkerNotEmptyAnymoreMargin)
             {
@@ -347,7 +349,11 @@ public static class HomeBatteryManagementRules
 
         if (state.SolarEdgeEmpty)
         {
-            return state.AnkerEmpty ? HomeBattery.SolarEdge : HomeBattery.Anker;
+            // The empty latch only prevents flapping while the SolarEdge battery can still take over. With an empty
+            // SolarEdge battery, whatever the Anker battery can deliver again is better than importing from the grid.
+            var ankerCanDischarge = !state.AnkerEmpty || input.Now - state.AnkerLastSeenEmpty >= AnkerEmptyRetryDelay;
+
+            return ankerCanDischarge ? HomeBattery.Anker : HomeBattery.SolarEdge;
         }
 
         if (state.AnkerEmpty || settings.BalanceStep <= 0)
@@ -479,6 +485,7 @@ public class HomeBatteryManagementState
     public bool AnkerFull { get; set; }
     public bool AnkerEmpty { get; set; }
     public decimal AnkerEmptyAtLevel { get; set; }
+    public DateTime AnkerLastSeenEmpty { get; set; } = DateTime.MinValue;
     public HomeBattery? DischargeLeader { get; set; }
     public HomeBattery? ChargeLeader { get; set; }
     public DemandLatch Peak { get; } = new();

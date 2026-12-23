@@ -55,6 +55,43 @@ Scenario: An Anker battery at its reserve level is held and the SolarEdge batter
 	Then the mode should be SolarEdgeSelfConsumption
 	And the Anker battery should be "Hold"
 
+Scenario: An empty SolarEdge battery hands over to an Anker battery that can discharge again just above its reserve level
+	Given the SolarEdge battery is at 10%
+	And the Anker battery is at 5%
+	And the Anker battery can discharge at most 0W
+	And the house uses 2500W
+	And the batteries were checked
+	And the Anker battery is at 6%
+	And the Anker battery can discharge at most 3500W
+	When the batteries are checked 5 times every 15 seconds
+	Then the mode should have been SolarEdgeSelfConsumption every time
+	Given the SolarEdge battery is at 0%
+	When the batteries are checked
+	Then the mode should be AnkerSelfConsumption
+	And the SolarEdge battery should be "Hold"
+	And the Anker battery should be "SelfConsumption"
+
+Scenario: An Anker battery that just reached its reserve level is only retried after a minute
+	Given the SolarEdge battery is at 0%
+	And the Anker battery is at 5%
+	And the Anker battery can discharge at most 0W
+	And the house uses 2500W
+	And the batteries were checked
+	And the Anker battery can discharge at most 3500W
+	When the batteries are checked 3 times every 15 seconds
+	Then the mode should have been SolarEdgeSelfConsumption every time
+	When the batteries are checked
+	Then the mode should be AnkerSelfConsumption
+
+Scenario: Two empty batteries leave the SolarEdge battery following the grid meter
+	Given the SolarEdge battery is at 0%
+	And the Anker battery is at 5%
+	And the Anker battery can discharge at most 0W
+	And the house uses 2500W
+	When the batteries are checked 10 times every 15 seconds
+	Then the mode should have been SolarEdgeSelfConsumption every time
+	And the Anker battery should be "Hold"
+
 Rule: Both batteries take turns discharging so their levels stay within 10% of each other
 
 Scenario: The fullest battery starts discharging

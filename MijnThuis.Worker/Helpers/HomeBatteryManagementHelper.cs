@@ -67,6 +67,7 @@ namespace MijnThuis.Worker.Helpers;
 //      SE empty   set at SE  ≤  2 %   cleared at   ≥ 10 %
 //      ANK empty  set at ANK ≤  2 % or DischargeablePower = 0 (its own reserve reached)
 //                 cleared once ANK is 8 % above the level where it was set
+//                 (ignored while SE is empty as well, see 1f)
 //      SE max  = min(SOLAREDGE_MAX_DISCHARGE_POWER, maximum discharge power reported by the battery)
 //      ANK max = min(ANKER_MAX_POWER, DischargeablePower)
 //      ANK overloaded  on  after battery demand > ANK max for 30 s           (SE takes over from ANK)
@@ -146,7 +147,8 @@ namespace MijnThuis.Worker.Helpers;
 //          SE's turn             → ends when SE  ≤ ANK − BATTERY_BALANCE_STEP
 //          ANK's turn            → ends when ANK ≤ SE  − BATTERY_BALANCE_STEP
 //          ANK's turn && ANK overloaded → SE takes over while the demand is high, the turn stays with ANK
-//          SE empty              → ANK (unless ANK empty as well)
+//          SE empty              → ANK, also when ANK is still latched as empty but has been able to
+//                                  discharge again for 1 min (nothing else can power the house)
 //          ANK empty / unavailable / BATTERY_BALANCE_STEP = 0 → SE
 //
 //      Example (step 10 %): SE 100 / ANK 70 → SE to 60 → ANK to 50 → SE to 40 → ANK to 30 → …
